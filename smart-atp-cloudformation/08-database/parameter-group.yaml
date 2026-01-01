@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - RDS Parameter Group'
+
+Resources:
+  # ============================================================================
+  # RDS Parameter Group
+  # ============================================================================
+  DBParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      DBParameterGroupName: smartatpcustomerparametergroup
+      Description: 'Custom parameter group for Smart ATP with lower_case_table_names'
+      Family: mysql8.0
+      Parameters:
+        lower_case_table_names: '1'
+      Tags:
+        - Key: Name
+          Value: smartatpcustomerparametergroup
+
+Outputs:
+  ParameterGroupName:
+    Description: 'RDS Parameter Group Name'
+    Value: !Ref DBParameterGroup

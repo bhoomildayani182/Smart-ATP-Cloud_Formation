@@ -1,0 +1,159 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - S3 Buckets'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  DomainName:
+    Type: String
+    Description: 'Domain name'
+
+Resources:
+  # ============================================================================
+  # Frontend Hosting Bucket
+  # ============================================================================
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref DomainName
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - '*'
+            AllowedMethods:
+              - GET
+              - HEAD
+            AllowedHeaders:
+              - '*'
+            MaxAge: 3000
+      Tags:
+        - Key: Name
+          Value: !Ref DomainName
+        - Key: Purpose
+          Value: 'frontend-hosting'
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: '*'
+            Action: 's3:GetObject'
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+
+  # ============================================================================
+  # File Storage Bucket
+  # ============================================================================
+  FileStorageBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'ecs-smart-atp-${ClientName}-file-storage'
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldVersions
+            Status: Enabled
+            NoncurrentVersionExpirationInDays: 90
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - '*'
+            AllowedMethods:
+              - GET
+              - PUT
+              - POST
+              - DELETE
+              - HEAD
+            AllowedHeaders:
+              - '*'
+            MaxAge: 3000
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-file-storage'
+        - Key: Purpose
+          Value: 'file-storage'
+
+  # ============================================================================
+  # Pipeline Artifacts Bucket
+  # ============================================================================
+  PipelineArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'pipeline-imagedefinitions-${ClientName}'
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteOldArtifacts
+            Status: Enabled
+            ExpirationInDays: 30
+      Tags:
+        - Key: Name
+          Value: !Sub 'pipeline-imagedefinitions-${ClientName}'
+        - Key: Purpose
+          Value: 'pipeline-artifacts'
+
+Outputs:
+  FrontendBucketName:
+    Description: 'Frontend S3 Bucket Name'
+    Value: !Ref FrontendBucket
+
+  FrontendBucketArn:
+    Description: 'Frontend S3 Bucket ARN'
+    Value: !GetAtt FrontendBucket.Arn
+
+  FrontendBucketDomainName:
+    Description: 'Frontend S3 Bucket Domain Name'
+    Value: !GetAtt FrontendBucket.DomainName
+
+  FrontendBucketWebsiteURL:
+    Description: 'Frontend S3 Bucket Website URL'
+    Value: !GetAtt FrontendBucket.WebsiteURL
+
+  FileStorageBucketName:
+    Description: 'File Storage S3 Bucket Name'
+    Value: !Ref FileStorageBucket
+
+  FileStorageBucketArn:
+    Description: 'File Storage S3 Bucket ARN'
+    Value: !GetAtt FileStorageBucket.Arn
+
+  PipelineArtifactsBucketName:
+    Description: 'Pipeline Artifacts S3 Bucket Name'
+    Value: !Ref PipelineArtifactsBucket
+
+  PipelineArtifactsBucketArn:
+    Description: 'Pipeline Artifacts S3 Bucket ARN'
+    Value: !GetAtt PipelineArtifactsBucket.Arn

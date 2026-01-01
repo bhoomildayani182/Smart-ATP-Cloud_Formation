@@ -1,0 +1,216 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - ECS Task Definitions'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  ContainerCPU:
+    Type: String
+    Description: 'Container CPU units'
+
+  ContainerMemory:
+    Type: String
+    Description: 'Container memory in MB'
+
+  ApiRepositoryUri:
+    Type: String
+    Description: 'API ECR Repository URI'
+
+  ReportRepositoryUri:
+    Type: String
+    Description: 'Report ECR Repository URI'
+
+  WorkerRepositoryUri:
+    Type: String
+    Description: 'Worker ECR Repository URI'
+
+  TaskExecutionRoleArn:
+    Type: String
+    Description: 'Task Execution Role ARN'
+
+  TaskRoleArn:
+    Type: String
+    Description: 'Task Role ARN'
+
+  SecretArn:
+    Type: String
+    Description: 'Secrets Manager Secret ARN'
+
+  SecretName:
+    Type: String
+    Description: 'Secrets Manager Secret Name'
+
+Resources:
+  # ============================================================================
+  # CloudWatch Log Groups
+  # ============================================================================
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/smart-atp-${ClientName}-api'
+      RetentionInDays: 30
+
+  ReportLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/smart-atp-${ClientName}-report'
+      RetentionInDays: 30
+
+  WorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/smart-atp-${ClientName}-worker'
+      RetentionInDays: 30
+
+  # ============================================================================
+  # API Task Definition
+  # ============================================================================
+  ApiTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'ecs-smart-atp-${ClientName}-task-definition'
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: !Ref ContainerCPU
+      Memory: !Ref ContainerMemory
+      ExecutionRoleArn: !Ref TaskExecutionRoleArn
+      TaskRoleArn: !Ref TaskRoleArn
+      ContainerDefinitions:
+        - Name: !Sub 'ecs-smart-atp-${ClientName}-container'
+          Image: !Sub '${ApiRepositoryUri}:latest'
+          Essential: true
+          PortMappings:
+            - ContainerPort: 80
+              Protocol: tcp
+          Environment:
+            - Name: SECRET_MANAGER_NAME
+              Value: !Ref SecretName
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: NODE_ENV
+              Value: production
+          Secrets:
+            - Name: DB_HOST
+              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+            - Name: DB_USER
+              ValueFrom: !Sub '${SecretArn}:DB_USER::'
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+            - Name: DB_NAME
+              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref ApiLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-task-definition'
+
+  # ============================================================================
+  # Report Task Definition
+  # ============================================================================
+  ReportTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'ecs-smart-atp-${ClientName}-report-task-definition'
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: !Ref ContainerCPU
+      Memory: !Ref ContainerMemory
+      ExecutionRoleArn: !Ref TaskExecutionRoleArn
+      TaskRoleArn: !Ref TaskRoleArn
+      ContainerDefinitions:
+        - Name: !Sub 'ecs-smart-atp-${ClientName}-report-container'
+          Image: !Sub '${ReportRepositoryUri}:latest'
+          Essential: true
+          PortMappings:
+            - ContainerPort: 80
+              Protocol: tcp
+          Environment:
+            - Name: SECRET_MANAGER_NAME
+              Value: !Ref SecretName
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: NODE_ENV
+              Value: production
+          Secrets:
+            - Name: DB_HOST
+              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+            - Name: DB_USER
+              ValueFrom: !Sub '${SecretArn}:DB_USER::'
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+            - Name: DB_NAME
+              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref ReportLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-report-task-definition'
+
+  # ============================================================================
+  # Worker Task Definition
+  # ============================================================================
+  WorkerTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'ecs-smart-atp-${ClientName}-worker-task-definition'
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: !Ref ContainerCPU
+      Memory: !Ref ContainerMemory
+      ExecutionRoleArn: !Ref TaskExecutionRoleArn
+      TaskRoleArn: !Ref TaskRoleArn
+      ContainerDefinitions:
+        - Name: !Sub 'ecs-smart-atp-${ClientName}-worker-container'
+          Image: !Sub '${WorkerRepositoryUri}:latest'
+          Essential: true
+          Environment:
+            - Name: SECRET_MANAGER_NAME
+              Value: !Ref SecretName
+            - Name: AWS_REGION
+              Value: !Ref AWS::Region
+            - Name: NODE_ENV
+              Value: production
+          Secrets:
+            - Name: DB_HOST
+              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+            - Name: DB_USER
+              ValueFrom: !Sub '${SecretArn}:DB_USER::'
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+            - Name: DB_NAME
+              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref WorkerLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-worker-task-definition'
+
+Outputs:
+  ApiTaskDefinitionArn:
+    Description: 'API Task Definition ARN'
+    Value: !Ref ApiTaskDefinition
+
+  ReportTaskDefinitionArn:
+    Description: 'Report Task Definition ARN'
+    Value: !Ref ReportTaskDefinition
+
+  WorkerTaskDefinitionArn:
+    Description: 'Worker Task Definition ARN'
+    Value: !Ref WorkerTaskDefinition

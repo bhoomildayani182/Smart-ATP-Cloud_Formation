@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - ECS Cluster'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+Resources:
+  # ============================================================================
+  # ECS Cluster
+  # ============================================================================
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub 'ecs-smart-atp-${ClientName}-cluster'
+      ClusterSettings:
+        - Name: containerInsights
+          Value: enabled
+      CapacityProviders:
+        - FARGATE
+        - FARGATE_SPOT
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+          Base: 1
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-cluster'
+
+Outputs:
+  ClusterArn:
+    Description: 'ECS Cluster ARN'
+    Value: !GetAtt ECSCluster.Arn
+
+  ClusterName:
+    Description: 'ECS Cluster Name'
+    Value: !Ref ECSCluster

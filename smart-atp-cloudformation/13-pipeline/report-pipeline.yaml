@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Report CodePipeline'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  ClusterName:
+    Type: String
+    Description: 'ECS Cluster Name'
+
+  ServiceName:
+    Type: String
+    Description: 'ECS Service Name'
+
+  PipelineArtifactsBucketName:
+    Type: String
+    Description: 'Pipeline Artifacts S3 Bucket Name'
+
+  CodePipelineRoleArn:
+    Type: String
+    Description: 'CodePipeline Service Role ARN'
+
+Resources:
+  # ============================================================================
+  # CodePipeline
+  # ============================================================================
+  ReportPipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub 'ecs-smart-atp-${ClientName}-report-pipeline'
+      RoleArn: !Ref CodePipelineRoleArn
+      ArtifactStore:
+        Type: S3
+        Location: !Ref PipelineArtifactsBucketName
+      Stages:
+        # Source Stage
+        - Name: Source
+          Actions:
+            - Name: SourceAction
+              ActionTypeId:
+                Category: Source
+                Owner: AWS
+                Provider: S3
+                Version: '1'
+              Configuration:
+                S3Bucket: !Ref PipelineArtifactsBucketName
+                S3ObjectKey: imagedefinitions-report.zip
+                PollForSourceChanges: true
+              OutputArtifacts:
+                - Name: SourceOutput
+
+        # Deploy Stage
+        - Name: Deploy
+          Actions:
+            - Name: DeployAction
+              ActionTypeId:
+                Category: Deploy
+                Owner: AWS
+                Provider: ECS
+                Version: '1'
+              Configuration:
+                ClusterName: !Ref ClusterName
+                ServiceName: !Ref ServiceName
+                FileName: imagedefinitions.json
+              InputArtifacts:
+                - Name: SourceOutput
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-report-pipeline'
+
+Outputs:
+  PipelineArn:
+    Description: 'CodePipeline ARN'
+    Value: !Sub 'arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${ReportPipeline}'
+
+  PipelineName:
+    Description: 'CodePipeline Name'
+    Value: !Ref ReportPipeline

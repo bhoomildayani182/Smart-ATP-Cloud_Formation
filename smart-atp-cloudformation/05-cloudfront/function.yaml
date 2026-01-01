@@ -1,0 +1,33 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - CloudFront Function for Path Rewriting'
+
+Resources:
+  # ============================================================================
+  # CloudFront Function
+  # ============================================================================
+  PathRewriteFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-path-rewrite'
+      AutoPublish: true
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          
+          // Check if the URI is missing a file extension
+          if (!uri.includes('.')) {
+            // Rewrite to /en-US/index.html
+            request.uri = '/en-US/index.html';
+          }
+          
+          return request;
+        }
+      FunctionConfig:
+        Comment: 'Rewrites requests to /en-US/index.html for SPA routing'
+        Runtime: cloudfront-js-1.0
+
+Outputs:
+  CloudFrontFunctionArn:
+    Description: 'CloudFront Function ARN'
+    Value: !GetAtt PathRewriteFunction.FunctionARN

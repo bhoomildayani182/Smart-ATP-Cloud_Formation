@@ -1,0 +1,127 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - RDS MySQL Database'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  Environment:
+    Type: String
+    Description: 'Environment type'
+
+  DBInstanceClass:
+    Type: String
+    Description: 'RDS instance class'
+
+  DBAllocatedStorage:
+    Type: Number
+    Description: 'Allocated storage in GB'
+
+  EnableMultiAZ:
+    Type: String
+    Description: 'Enable Multi-AZ'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  VpcId:
+    Type: String
+    Description: 'VPC ID'
+
+  PrivateSubnet1:
+    Type: String
+    Description: 'Private Subnet 1 ID'
+
+  PrivateSubnet2:
+    Type: String
+    Description: 'Private Subnet 2 ID'
+
+  RdsSecurityGroup:
+    Type: String
+    Description: 'RDS Security Group ID'
+
+  ParameterGroupName:
+    Type: String
+    Description: 'RDS Parameter Group Name'
+
+  MasterPassword:
+    Type: String
+    Description: 'Master password from Secrets Manager'
+    NoEcho: true
+
+Conditions:
+  IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'true']
+
+Resources:
+  # ============================================================================
+  # DB Subnet Group
+  # ============================================================================
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub 'ecs-smart-atp-${ClientName}-db-subnet-group'
+      DBSubnetGroupDescription: !Sub 'Subnet group for Smart ATP ${ClientName} RDS'
+      SubnetIds:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-db-subnet-group'
+
+  # ============================================================================
+  # RDS MySQL Instance
+  # ============================================================================
+  RDSInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DBInstanceIdentifier: !Sub 'ecssmartatp${ClientName}prod'
+      DBName: smartatp
+      Engine: mysql
+      EngineVersion: '8.0.35'
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: !Ref DBAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: !Ref MasterPassword
+      MultiAZ: !If [IsMultiAZ, true, false]
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - !Ref RdsSecurityGroup
+      DBParameterGroupName: !Ref ParameterGroupName
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'sun:04:00-sun:05:00'
+      EnableCloudwatchLogsExports:
+        - error
+        - general
+        - slowquery
+      DeletionProtection: true
+      CopyTagsToSnapshot: true
+      MaxAllocatedStorage: 100  # Enable storage autoscaling
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecssmartatp${ClientName}prod'
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  RdsEndpoint:
+    Description: 'RDS Endpoint Address'
+    Value: !GetAtt RDSInstance.Endpoint.Address
+
+  RdsPort:
+    Description: 'RDS Port'
+    Value: !GetAtt RDSInstance.Endpoint.Port
+
+  DatabaseName:
+    Description: 'Database Name'
+    Value: smartatp
+
+  DBInstanceIdentifier:
+    Description: 'RDS Instance Identifier'
+    Value: !Ref RDSInstance

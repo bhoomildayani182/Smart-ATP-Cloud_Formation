@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - ECR Repositories'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+Resources:
+  # ============================================================================
+  # ECR Repositories
+  # ============================================================================
+  
+  # API Repository
+  ApiRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub 'ecs-smart-atp-${ClientName}'
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: MUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep last 10 images",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 10
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}'
+        - Key: Service
+          Value: 'api'
+
+  # Report Repository
+  ReportRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub 'ecs-smart-atp-${ClientName}-report'
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: MUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep last 10 images",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 10
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-report'
+        - Key: Service
+          Value: 'report'
+
+  # Worker Repository
+  WorkerRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub 'ecs-smart-atp-${ClientName}-worker'
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: MUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep last 10 images",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 10
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-worker'
+        - Key: Service
+          Value: 'worker'
+
+Outputs:
+  ApiRepositoryUri:
+    Description: 'API ECR Repository URI'
+    Value: !GetAtt ApiRepository.RepositoryUri
+
+  ApiRepositoryArn:
+    Description: 'API ECR Repository ARN'
+    Value: !GetAtt ApiRepository.Arn
+
+  ReportRepositoryUri:
+    Description: 'Report ECR Repository URI'
+    Value: !GetAtt ReportRepository.RepositoryUri
+
+  ReportRepositoryArn:
+    Description: 'Report ECR Repository ARN'
+    Value: !GetAtt ReportRepository.Arn
+
+  WorkerRepositoryUri:
+    Description: 'Worker ECR Repository URI'
+    Value: !GetAtt WorkerRepository.RepositoryUri
+
+  WorkerRepositoryArn:
+    Description: 'Worker ECR Repository ARN'
+    Value: !GetAtt WorkerRepository.Arn

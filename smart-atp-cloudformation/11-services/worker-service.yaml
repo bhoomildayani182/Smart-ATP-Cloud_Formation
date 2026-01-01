@@ -1,0 +1,67 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Worker ECS Service'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  ClusterArn:
+    Type: String
+    Description: 'ECS Cluster ARN'
+
+  TaskDefinitionArn:
+    Type: String
+    Description: 'Task Definition ARN'
+
+  PrivateSubnet1:
+    Type: String
+    Description: 'Private Subnet 1 ID'
+
+  PrivateSubnet2:
+    Type: String
+    Description: 'Private Subnet 2 ID'
+
+  EcsSecurityGroup:
+    Type: String
+    Description: 'ECS Security Group ID'
+
+Resources:
+  # ============================================================================
+  # ECS Service
+  # ============================================================================
+  WorkerService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub 'ecs-smart-atp-${ClientName}-worker-service'
+      Cluster: !Ref ClusterArn
+      TaskDefinition: !Ref TaskDefinitionArn
+      DesiredCount: 1
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      DeploymentConfiguration:
+        MaximumPercent: 200
+        MinimumHealthyPercent: 100
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - !Ref PrivateSubnet1
+            - !Ref PrivateSubnet2
+          SecurityGroups:
+            - !Ref EcsSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-worker-service'
+
+Outputs:
+  WorkerServiceArn:
+    Description: 'Worker Service ARN'
+    Value: !Ref WorkerService
+
+  WorkerServiceName:
+    Description: 'Worker Service Name'
+    Value: !GetAtt WorkerService.Name

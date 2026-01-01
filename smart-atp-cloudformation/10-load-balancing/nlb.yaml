@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Network Load Balancer'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  VpcId:
+    Type: String
+    Description: 'VPC ID'
+
+  PublicSubnet1:
+    Type: String
+    Description: 'Public Subnet 1 ID'
+
+  PublicSubnet2:
+    Type: String
+    Description: 'Public Subnet 2 ID'
+
+Resources:
+  # ============================================================================
+  # Target Group
+  # ============================================================================
+  ReportTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub 'ecs-smart-atp-${ClientName}-report-tg'
+      Port: 80
+      Protocol: TCP
+      TargetType: ip
+      VpcId: !Ref VpcId
+      HealthCheckEnabled: true
+      HealthCheckProtocol: TCP
+      HealthCheckIntervalSeconds: 30
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      DeregistrationDelay: 30
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-report-tg'
+
+  # ============================================================================
+  # Network Load Balancer
+  # ============================================================================
+  NetworkLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub 'ecs-smart-atp-${ClientName}-report-nlb'
+      Type: network
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      Subnets:
+        - !Ref PublicSubnet1
+        - !Ref PublicSubnet2
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecs-smart-atp-${ClientName}-report-nlb'
+
+  # ============================================================================
+  # TCP Listener
+  # ============================================================================
+  TcpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref NetworkLoadBalancer
+      Port: 80
+      Protocol: TCP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref ReportTargetGroup
+
+Outputs:
+  NlbArn:
+    Description: 'NLB ARN'
+    Value: !Ref NetworkLoadBalancer
+
+  NlbDnsName:
+    Description: 'NLB DNS Name'
+    Value: !GetAtt NetworkLoadBalancer.DNSName
+
+  NlbHostedZoneId:
+    Description: 'NLB Hosted Zone ID'
+    Value: !GetAtt NetworkLoadBalancer.CanonicalHostedZoneID
+
+  ReportTargetGroupArn:
+    Description: 'Report Target Group ARN'
+    Value: !Ref ReportTargetGroup

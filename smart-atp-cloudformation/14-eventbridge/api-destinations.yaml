@@ -1,0 +1,151 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - EventBridge API Destinations'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  ApiEndpoint:
+    Type: String
+    Description: 'API endpoint base URL'
+
+Resources:
+  # ============================================================================
+  # Connection (for API authentication)
+  # ============================================================================
+  ApiConnection:
+    Type: AWS::Events::Connection
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-connection'
+      Description: 'Connection for Smart ATP API destinations'
+      AuthorizationType: API_KEY
+      AuthParameters:
+        ApiKeyAuthParameters:
+          ApiKeyName: X-API-Key
+          ApiKeyValue: '{{resolve:secretsmanager:prod/SmartATP/${ClientName}/apikey:SecretString}}'
+
+  # ============================================================================
+  # API Destinations (8 destinations)
+  # ============================================================================
+  
+  # 1. Patient Notification Destination
+  PatientNotificationDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-patient-notification'
+      Description: 'Patient notification endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/notifications/patient'
+      InvocationRateLimitPerSecond: 10
+
+  # 2. Report Generation Destination
+  ReportGenerationDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-report-generation'
+      Description: 'Report generation endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/reports/generate'
+      InvocationRateLimitPerSecond: 5
+
+  # 3. Data Sync Destination
+  DataSyncDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-data-sync'
+      Description: 'Data synchronization endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/sync/data'
+      InvocationRateLimitPerSecond: 10
+
+  # 4. Webhook Destination
+  WebhookDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-webhook'
+      Description: 'Generic webhook endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/webhooks/event'
+      InvocationRateLimitPerSecond: 20
+
+  # 5. Third-party Integration Destination
+  ThirdPartyIntegrationDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-third-party'
+      Description: 'Third-party integration endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/integrations/external'
+      InvocationRateLimitPerSecond: 10
+
+  # 6. Audit Log Destination
+  AuditLogDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-audit-log'
+      Description: 'Audit logging endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/audit/log'
+      InvocationRateLimitPerSecond: 50
+
+  # 7. Analytics Destination
+  AnalyticsDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-analytics'
+      Description: 'Analytics processing endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/analytics/process'
+      InvocationRateLimitPerSecond: 10
+
+  # 8. Backup Destination
+  BackupDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub 'smart-atp-${ClientName}-backup'
+      Description: 'Backup trigger endpoint'
+      ConnectionArn: !GetAtt ApiConnection.Arn
+      HttpMethod: POST
+      InvocationEndpoint: !Sub '${ApiEndpoint}/api/backup/trigger'
+      InvocationRateLimitPerSecond: 1
+
+Outputs:
+  ApiDestination1Arn:
+    Description: 'Patient Notification Destination ARN'
+    Value: !GetAtt PatientNotificationDestination.Arn
+
+  ApiDestination2Arn:
+    Description: 'Report Generation Destination ARN'
+    Value: !GetAtt ReportGenerationDestination.Arn
+
+  ApiDestination3Arn:
+    Description: 'Data Sync Destination ARN'
+    Value: !GetAtt DataSyncDestination.Arn
+
+  ApiDestination4Arn:
+    Description: 'Webhook Destination ARN'
+    Value: !GetAtt WebhookDestination.Arn
+
+  ApiDestination5Arn:
+    Description: 'Third-party Integration Destination ARN'
+    Value: !GetAtt ThirdPartyIntegrationDestination.Arn
+
+  ApiDestination6Arn:
+    Description: 'Audit Log Destination ARN'
+    Value: !GetAtt AuditLogDestination.Arn
+
+  ApiDestination7Arn:
+    Description: 'Analytics Destination ARN'
+    Value: !GetAtt AnalyticsDestination.Arn
+
+  ApiDestination8Arn:
+    Description: 'Backup Destination ARN'
+    Value: !GetAtt BackupDestination.Arn

@@ -1,0 +1,183 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Route53 DNS Records'
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: 'Domain name'
+
+  CloudFrontDistributionDomainName:
+    Type: String
+    Description: 'CloudFront distribution domain name'
+
+  CloudFrontHostedZoneId:
+    Type: String
+    Description: 'CloudFront hosted zone ID'
+
+  AlbDnsName:
+    Type: String
+    Description: 'ALB DNS name'
+
+  AlbHostedZoneId:
+    Type: String
+    Description: 'ALB hosted zone ID'
+
+  NlbDnsName:
+    Type: String
+    Description: 'NLB DNS name'
+
+  NlbHostedZoneId:
+    Type: String
+    Description: 'NLB hosted zone ID'
+
+  WebSocketDomainName:
+    Type: String
+    Description: 'WebSocket API domain name'
+
+  WebSocketHostedZoneId:
+    Type: String
+    Description: 'WebSocket API hosted zone ID'
+
+Resources:
+  # ============================================================================
+  # Get Hosted Zone
+  # ============================================================================
+  HostedZoneLookup:
+    Type: Custom::HostedZoneLookup
+    Properties:
+      ServiceToken: !GetAtt HostedZoneLookupFunction.Arn
+      DomainName: !Ref DomainName
+
+  HostedZoneLookupFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.11
+      Handler: index.handler
+      Role: !GetAtt HostedZoneLookupRole.Arn
+      Timeout: 30
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          
+          def handler(event, context):
+              try:
+                  if event['RequestType'] == 'Delete':
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {})
+                      return
+                  
+                  domain_name = event['ResourceProperties']['DomainName']
+                  route53 = boto3.client('route53')
+                  
+                  # List all hosted zones
+                  response = route53.list_hosted_zones()
+                  
+                  # Find the hosted zone for the domain
+                  hosted_zone_id = None
+                  for zone in response['HostedZones']:
+                      if zone['Name'].rstrip('.') == domain_name.rstrip('.'):
+                          hosted_zone_id = zone['Id'].split('/')[-1]
+                          break
+                  
+                  if not hosted_zone_id:
+                      cfnresponse.send(event, context, cfnresponse.FAILED, 
+                                     {'Error': f'Hosted zone for {domain_name} not found'})
+                      return
+                  
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, 
+                                 {'HostedZoneId': hosted_zone_id})
+              except Exception as e:
+                  cfnresponse.send(event, context, cfnresponse.FAILED, 
+                                 {'Error': str(e)})
+
+  HostedZoneLookupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: Route53Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - route53:ListHostedZones
+                  - route53:GetHostedZone
+                Resource: '*'
+
+  # ============================================================================
+  # DNS Records
+  # ============================================================================
+  
+  # Root domain -> CloudFront (Frontend)
+  RootDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !Ref CloudFrontDistributionDomainName
+        HostedZoneId: !Ref CloudFrontHostedZoneId
+        EvaluateTargetHealth: false
+
+  # admin.domain -> ALB
+  AdminDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      Name: !Sub 'admin.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !Ref AlbDnsName
+        HostedZoneId: !Ref AlbHostedZoneId
+        EvaluateTargetHealth: true
+
+  # api.domain -> ALB
+  ApiDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      Name: !Sub 'api.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !Ref AlbDnsName
+        HostedZoneId: !Ref AlbHostedZoneId
+        EvaluateTargetHealth: true
+
+  # report.domain -> NLB
+  ReportDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      Name: !Sub 'report.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !Ref NlbDnsName
+        HostedZoneId: !Ref NlbHostedZoneId
+        EvaluateTargetHealth: true
+
+  # ws.domain -> API Gateway WebSocket
+  WebSocketDomainRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      Name: !Sub 'ws.${DomainName}'
+      Type: A
+      AliasTarget:
+        DNSName: !Ref WebSocketDomainName
+        HostedZoneId: !Ref WebSocketHostedZoneId
+        EvaluateTargetHealth: false
+
+Outputs:
+  HostedZoneId:
+    Description: 'Route53 Hosted Zone ID'
+    Value: !GetAtt HostedZoneLookup.HostedZoneId

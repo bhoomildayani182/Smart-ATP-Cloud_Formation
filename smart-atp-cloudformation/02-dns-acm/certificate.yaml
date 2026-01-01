@@ -1,0 +1,44 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - ACM Certificate with DNS Validation'
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: 'Domain name for the certificate'
+
+Resources:
+  # ============================================================================
+  # ACM Certificate
+  # ============================================================================
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      SubjectAlternativeNames:
+        - !Sub '*.${DomainName}'
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref HostedZone
+        - DomainName: !Sub '*.${DomainName}'
+          HostedZoneId: !Ref HostedZone
+      Tags:
+        - Key: Name
+          Value: !Sub '${DomainName}-certificate'
+
+  # ============================================================================
+  # Route53 Hosted Zone Lookup
+  # ============================================================================
+  HostedZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: !Ref DomainName
+
+Outputs:
+  CertificateArn:
+    Description: 'ACM Certificate ARN'
+    Value: !Ref Certificate
+
+  HostedZoneId:
+    Description: 'Route53 Hosted Zone ID'
+    Value: !Ref HostedZone
