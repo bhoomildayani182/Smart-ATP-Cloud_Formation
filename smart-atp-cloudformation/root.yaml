@@ -87,6 +87,13 @@ Parameters:
       - 'true'
       - 'false'
 
+  TemplatesBucketName:
+    Type: String
+    Description: 'S3 bucket name containing CloudFormation nested templates'
+    Default: 'smart-atp-cfn-templates'
+    AllowedPattern: '^[a-z0-9.-]+$'
+    ConstraintDescription: 'Must be a valid S3 bucket name'
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -98,7 +105,7 @@ Resources:
   NetworkingStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/01-networking/vpc.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/01-networking/vpc.yaml'
       Parameters:
         ClientName: !Ref ClientName
         VpcCIDR: !Ref VpcCIDR
@@ -114,7 +121,7 @@ Resources:
   ECRStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/03-ecr/repositories.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/03-ecr/repositories.yaml'
       Parameters:
         ClientName: !Ref ClientName
       Tags:
@@ -129,7 +136,7 @@ Resources:
   S3Stack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/04-s3/buckets.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/04-s3/buckets.yaml'
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
@@ -145,7 +152,7 @@ Resources:
   IAMStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/06-iam/roles-policies.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/06-iam/roles-policies.yaml'
       Parameters:
         ClientName: !Ref ClientName
         FileStorageBucketArn: !GetAtt S3Stack.Outputs.FileStorageBucketArn
@@ -164,7 +171,7 @@ Resources:
   SecretsStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/07-secrets/secrets-manager.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/07-secrets/secrets-manager.yaml'
       Parameters:
         ClientName: !Ref ClientName
       Tags:
@@ -179,7 +186,7 @@ Resources:
   CertificateStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/02-dns-acm/certificate.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/certificate.yaml'
       Parameters:
         DomainName: !Ref DomainName
       Tags:
@@ -194,7 +201,7 @@ Resources:
   DatabaseParameterGroupStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/08-database/parameter-group.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-db-parameter-group'
@@ -204,7 +211,7 @@ Resources:
   DatabaseStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/08-database/rds.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/rds.yaml'
       Parameters:
         ClientName: !Ref ClientName
         Environment: !Ref Environment
@@ -233,7 +240,7 @@ Resources:
   ECSClusterStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/09-ecs/cluster.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/09-ecs/cluster.yaml'
       Parameters:
         ClientName: !Ref ClientName
       Tags:
@@ -250,7 +257,7 @@ Resources:
   ALBStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/10-load-balancing/alb.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/10-load-balancing/alb.yaml'
       Parameters:
         ClientName: !Ref ClientName
         VpcId: !GetAtt NetworkingStack.Outputs.VpcId
@@ -270,7 +277,7 @@ Resources:
   NLBStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/10-load-balancing/nlb.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/10-load-balancing/nlb.yaml'
       Parameters:
         ClientName: !Ref ClientName
         VpcId: !GetAtt NetworkingStack.Outputs.VpcId
@@ -290,7 +297,7 @@ Resources:
   TaskDefinitionsStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/09-ecs/task-definitions.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/09-ecs/task-definitions.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ContainerCPU: !Ref ContainerCPU
@@ -319,7 +326,7 @@ Resources:
   ApiServiceStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/11-services/api-service.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/api-service.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
@@ -343,7 +350,7 @@ Resources:
   ReportServiceStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/11-services/report-service.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/report-service.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
@@ -366,7 +373,7 @@ Resources:
   WorkerServiceStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/11-services/worker-service.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/worker-service.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
@@ -389,7 +396,7 @@ Resources:
   CloudFrontFunctionStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/05-cloudfront/function.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/05-cloudfront/function.yaml'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-cloudfront-function'
@@ -399,7 +406,7 @@ Resources:
   CloudFrontStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/05-cloudfront/distribution.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/05-cloudfront/distribution.yaml'
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
@@ -423,7 +430,7 @@ Resources:
   ApiGatewayStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/12-apigateway/websocket.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/12-apigateway/websocket.yaml'
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
@@ -444,7 +451,7 @@ Resources:
   DNSRecordsStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/02-dns-acm/dns-records.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records.yaml'
       Parameters:
         DomainName: !Ref DomainName
         CloudFrontDistributionDomainName: !GetAtt CloudFrontStack.Outputs.DistributionDomainName
@@ -472,7 +479,7 @@ Resources:
   ApiPipelineStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/13-pipeline/api-pipeline.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/api-pipeline.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
@@ -492,7 +499,7 @@ Resources:
   ReportPipelineStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/13-pipeline/report-pipeline.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/report-pipeline.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
@@ -512,7 +519,7 @@ Resources:
   WorkerPipelineStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/13-pipeline/worker-pipeline.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/worker-pipeline.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
@@ -535,7 +542,7 @@ Resources:
   EventBridgeApiDestinationsStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/14-eventbridge/api-destinations.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/api-destinations.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ApiEndpoint: !Sub 'https://api.${DomainName}'
@@ -550,7 +557,7 @@ Resources:
   EventBridgeRulesStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://s3.amazonaws.com/${AWS::StackName}-templates/14-eventbridge/rules.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/rules.yaml'
       Parameters:
         ClientName: !Ref ClientName
         ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn

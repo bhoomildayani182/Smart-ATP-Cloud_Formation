@@ -38,5 +38,9 @@
   {
     "ParameterKey": "EnableMultiAZ",
     "ParameterValue": "false"
+  },
+  {
+    "ParameterKey": "TemplatesBucketName",
+    "ParameterValue": "smart-atp-cfn-templates"
   }
 ]

@@ -1,0 +1,104 @@
+ATP Cloud Formation
+
+Pre-Requisite : 
+- Domain should be setup inside Route53
+- Azure pipeline setup should be there in devops and it should push to ecr we created in step 2
+- Azure pipeline for UI pushing to S3 bucket for step 3 > a
+
+Cloud Formation Templates:
+1) Generate Windcard certificate using Route53 Domain
+	Parameter: Domain name
+	Route53: Hostedzone see if we can find using the domain name
+
+2) ECR
+- We need to create 3 repositry:  a) ecs-smart-atp-{client name} b)  ecs-smart-atp-{client name}-report c) ecs-smart-atp-{client name}-worker
+	Parameter: Client Name {ruhof|pctest|staging}
+	
+3) S3 bucket
+- We need 3 S# bucket 
+	a) frontend hosting as s3 static website name should exact match the domain name, static website enable and policy to read the object
+	b) file storage ecs-smart-atp-{client name}-file-storage
+	c) pipeline-imagedefinitions-{client name
+			This will have 3 .zip files as c1) imagedefinitions.zip c2) imagedefinitions-report.zip c3) imagedefinitions-worker.zip
+
+4) CloudFront Function: To redirect the frontend to correct path /en-US/index.html
+
+5) Cloud Front for Frontend application
+- Will use 3a bucket here and setup cloud front with function redirect, domain with SSL, index.html and error page setup
+
+6) ECS with name like ecs-smart-atp-{client name}-cluser
+- VPC CIDR with 2 subnet
+
+7) API Gateway > We have cloud formation template websocket.temaplte.yaml > SmartATP-{ClientName}-WS
+	
+8) Setup the secret manager prod/SmartATP/{client name}
+
+9) Create task policy - ecs-smart-atp-{client name}-task-policy
+
+10) Create task role - ecs-smart-atp-{client name}-task-role
+- Attach the task policy with the role
+
+11) Task definition > role, network mode, os, memory cpu, container name, ECR ARN, environment variable
+- container name: ecs-smart-atp-{client name}-container
+- SECRET_MANAGER_NAME
+
+12) Security group - ecs-smart-atp-{client name}-sg
+- port 80, 443, MYSQL/AURORA
+
+13) create paramenter group - smartatpcustomerparametergroup only create if no exists in region
+lower-case-table_names = 1
+
+14) RDS with MySQL - ecssmartatp{client name}prod
+Standard with my sql, free tier, user name, generated password, use same vpc we created in ecs step, no public access, use sg we created in steps 12, select parameter group created in step 13
+
+15) Target group to verify the healcheck - ecs-smart-atp-{client name}-tg
+
+16) Load Balancer >  ecs-smart-atp-{client name}-alb
+
+17) Create service for API and admin panel in ECS
+
+18) Upload imagedefinitions.zip in S3 for step 3 > c1 with container name and ARN of the ECR
+
+19) Setup code pipeline - ecs-smart-atp-{client name}-pipeline and update all the stages
+
+20) Create a records in Route 53 
+	a) A records for Main domain pointing to distribution for frontend
+	b) A records for admin.{domain} to ecs 
+	c) A records for api.{domain} to ecs 
+
+21) Event Bridge for background jobs
+	- API destinations > 8
+	- Rules  >  4 rules
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+ 
+ATP Report 
+
+22) Create Target group for NBL for TCP 80 > ecs-smart-atp-{{CLIENT NAME}})-report-tg
+
+23) Network Load Balancer: ecs-smart-atp-{{CLIENT NAME}})-report-nlb
+
+Note: repository created in in step 2 > b
+
+24) Task Defination report > ecs-smart-atp-{{CLIENT NAME}})-report-task-definition
+
+25) Service ECS to use NBL > ecs-smart-atp-report-{{CLIENT NAME}})-service 
+
+26) A record pointing to Reporting serrive
+
+27) Code pipeline for report
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ 
+ 
+ATP Worker 
+
+Note: repository created in in step 2 > c
+
+28) Task Defination Worker > ecs-smart-atp-{{CLIENT NAME}})-worker-task-definition
+
+29) Service ECS > ecs-smart-atp-worker-{{CLIENT NAME}})-service 
+
+30) A record pointing to Workering serrive
+
+31) Code pipeline for Worker
