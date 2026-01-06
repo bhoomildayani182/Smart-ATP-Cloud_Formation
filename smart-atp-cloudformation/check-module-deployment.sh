@@ -31,90 +31,92 @@ check_status() {
     fi
 }
 
-# ============================================================================
-# Module 1: Networking (VPC, Subnets, Security Groups)
-# ============================================================================
-echo -e "\n${BLUE}[1/14] Module: Networking${NC}"
-echo "Template: 01-networking/vpc.yaml"
-echo -n "Status: "
-
-VPC_ID=$(aws ec2 describe-vpcs \
-  --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-vpc" \
-  --query "Vpcs[0].VpcId" \
-  --output text 2>/dev/null)
-
-if check_status "$VPC_ID"; then
-    echo "  VPC ID: $VPC_ID"
-    
-    # Check subnets
-    SUBNET_COUNT=$(aws ec2 describe-subnets \
-      --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-*" \
-      --query "length(Subnets)" \
-      --output text 2>/dev/null)
-    echo "  Subnets: $SUBNET_COUNT/4"
-    
-    # Check security groups
-    SG_COUNT=$(aws ec2 describe-security-groups \
-      --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-*" \
-      --query "length(SecurityGroups)" \
-      --output text 2>/dev/null)
-    echo "  Security Groups: $SG_COUNT/4"
-    
-    # Check NAT Gateway
-    NAT_STATE=$(aws ec2 describe-nat-gateways \
-      --filter "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-nat" \
-      --query "NatGateways[0].State" \
-      --output text 2>/dev/null)
-    echo "  NAT Gateway: $NAT_STATE"
-fi
-
-# ============================================================================
-# Module 2: DNS & ACM (SSL Certificate)
-# ============================================================================
-echo -e "\n${BLUE}[2/14] Module: DNS & ACM${NC}"
-echo "Template: 02-dns-acm/certificate.yaml"
-echo -n "Status: "
-
-CERT_ARN=$(aws acm list-certificates \
-  --query "CertificateSummaryList[?contains(DomainName,'${CLIENT_NAME}')].CertificateArn" \
-  --output text 2>/dev/null | head -1)
-
-if check_status "$CERT_ARN"; then
-    CERT_STATUS=$(aws acm describe-certificate \
-      --certificate-arn "$CERT_ARN" \
-      --query "Certificate.Status" \
-      --output text 2>/dev/null)
-    CERT_DOMAIN=$(aws acm describe-certificate \
-      --certificate-arn "$CERT_ARN" \
-      --query "Certificate.DomainName" \
-      --output text 2>/dev/null)
-    echo "  Certificate Status: $CERT_STATUS"
-    echo "  Domain: $CERT_DOMAIN"
-fi
-
 # # ============================================================================
-# # Module 3: ECR (Container Registries)
+# # Module 1: Networking (VPC, Subnets, Security Groups)
 # # ============================================================================
-# echo -e "\n${BLUE}[3/14] Module: ECR${NC}"
-# echo "Template: 03-ecr/repositories.yaml"
+# echo -e "\n${BLUE}[1/14] Module: Networking${NC}"
+# echo "Template: 01-networking/vpc.yaml"
 # echo -n "Status: "
 
-# ECR_COUNT=$(aws ecr describe-repositories \
-#   --query "length(repositories[?contains(repositoryName,'ecs-smart-atp-${CLIENT_NAME}')])" \
+# VPC_ID=$(aws ec2 describe-vpcs \
+#   --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-vpc" \
+#   --query "Vpcs[0].VpcId" \
 #   --output text 2>/dev/null)
 
-# if [ "$ECR_COUNT" -gt 0 ] 2>/dev/null; then
-#     echo -e "${GREEN}✅ DEPLOYED${NC} - $ECR_COUNT/3 repositories"
+# if check_status "$VPC_ID"; then
+#     echo "  VPC ID: $VPC_ID"
     
-#     # List repositories
-#     aws ecr describe-repositories \
-#       --query "repositories[?contains(repositoryName,'ecs-smart-atp-${CLIENT_NAME}')].repositoryName" \
-#       --output text 2>/dev/null | tr '\t' '\n' | while read repo; do
-#         echo "  - $repo"
-#     done
-# else
-#     echo -e "${RED}❌ NOT DEPLOYED${NC}"
+#     # Check subnets
+#     SUBNET_COUNT=$(aws ec2 describe-subnets \
+#       --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-*" \
+#       --query "length(Subnets)" \
+#       --output text 2>/dev/null)
+#     echo "  Subnets: $SUBNET_COUNT/4"
+    
+#     # Check security groups
+#     SG_COUNT=$(aws ec2 describe-security-groups \
+#       --filters "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-*" \
+#       --query "length(SecurityGroups)" \
+#       --output text 2>/dev/null)
+#     echo "  Security Groups: $SG_COUNT/4"
+    
+#     # Check NAT Gateway
+#     NAT_STATE=$(aws ec2 describe-nat-gateways \
+#       --filter "Name=tag:Name,Values=ecs-smart-atp-${CLIENT_NAME}-nat" \
+#       --query "NatGateways[0].State" \
+#       --output text 2>/dev/null)
+#     echo "  NAT Gateway: $NAT_STATE"
 # fi
+
+# # ============================================================================
+# # Module 2: DNS & ACM (SSL Certificate)
+# # ============================================================================
+# echo -e "\n${BLUE}[2/14] Module: DNS & ACM${NC}"
+# echo "Template: 02-dns-acm/certificate.yaml"
+# echo -n "Status: "
+
+# CERT_ARN=$(aws acm list-certificates \
+#   --query "CertificateSummaryList[?contains(DomainName,'${CLIENT_NAME}')].CertificateArn" \
+#   --output text 2>/dev/null | head -1)
+
+# if check_status "$CERT_ARN"; then
+#     CERT_STATUS=$(aws acm describe-certificate \
+#       --certificate-arn "$CERT_ARN" \
+#       --query "Certificate.Status" \
+#       --output text 2>/dev/null)
+#     CERT_DOMAIN=$(aws acm describe-certificate \
+#       --certificate-arn "$CERT_ARN" \
+#       --query "Certificate.DomainName" \
+#       --output text 2>/dev/null)
+#     echo "  Certificate Status: $CERT_STATUS"
+#     echo "  Domain: $CERT_DOMAIN"
+# fi
+
+
+
+# ============================================================================
+# Module 3: ECR (Container Registries)
+# ============================================================================
+echo -e "\n${BLUE}[3/14] Module: ECR${NC}"
+echo "Template: 03-ecr/repositories.yaml"
+echo -n "Status: "
+
+ECR_COUNT=$(aws ecr describe-repositories \
+  --query "length(repositories[?contains(repositoryName,'ecs-smart-atp-${CLIENT_NAME}')])" \
+  --output text 2>/dev/null)
+
+if [ "$ECR_COUNT" -gt 0 ] 2>/dev/null; then
+    echo -e "${GREEN}✅ DEPLOYED${NC} - $ECR_COUNT/3 repositories"
+    
+    # List repositories
+    aws ecr describe-repositories \
+      --query "repositories[?contains(repositoryName,'ecs-smart-atp-${CLIENT_NAME}')].repositoryName" \
+      --output text 2>/dev/null | tr '\t' '\n' | while read repo; do
+        echo "  - $repo"
+    done
+else
+    echo -e "${RED}❌ NOT DEPLOYED${NC}"
+fi
 
 # # ============================================================================
 # # Module 4: S3 (Storage Buckets)

@@ -35,7 +35,7 @@ Resources:
               - HEAD
             AllowedHeaders:
               - '*'
-            MaxAge: 3000
+            MaxAge: 3600
       Tags:
         - Key: Name
           Value: !Ref DomainName
@@ -83,13 +83,10 @@ Resources:
               - '*'
             AllowedMethods:
               - GET
-              - PUT
-              - POST
-              - DELETE
               - HEAD
             AllowedHeaders:
               - '*'
-            MaxAge: 3000
+            MaxAge: 3600
       Tags:
         - Key: Name
           Value: !Sub 'ecs-smart-atp-${ClientName}-file-storage'
