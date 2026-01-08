@@ -1,20 +1,26 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Smart ATP - Route53 Hosted Zone
+Description: Smart ATP - Route53 Hosted Zone (Simple Version)
 
 Parameters:
   DomainName:
     Type: String
+    Description: 'Domain name for the hosted zone'
 
 Resources:
+  # ============================================================================
+  # Route53 Hosted Zone
+  # ============================================================================
   HostedZone:
     Type: AWS::Route53::HostedZone
-    DeletionPolicy: Retain
+    DeletionPolicy: Delete
     Properties:
       Name: !Ref DomainName
+      HostedZoneConfig:
+        Comment: !Sub 'Hosted zone for ${DomainName}'
 
 Outputs:
   HostedZoneId:
-    Description: Hosted Zone ID
+    Description: 'Hosted Zone ID'
     Value: !Ref HostedZone
     Export:
       Name: !Sub '${AWS::StackName}-HostedZoneId'
@@ -22,3 +28,7 @@ Outputs:
   HostedZoneNameServers:
     Description: 'Route53 Hosted Zone Name Servers - Update these at your domain registrar'
     Value: !Join [', ', !GetAtt HostedZone.NameServers]
+  
+  NameserverUpdateInstructions:
+    Description: 'Manual nameserver update required'
+    Value: 'Go to Route53 Registered Domains and update nameservers to match the ones shown in HostedZoneNameServers output'

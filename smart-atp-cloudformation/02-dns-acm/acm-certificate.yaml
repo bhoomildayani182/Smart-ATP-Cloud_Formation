@@ -40,7 +40,7 @@ Outputs:
     Value: !Join 
       - ', '
       - - !Ref DomainName
-        - !Sub '*.${DomainName}'
+        # - !Sub '*.${DomainName}'
         - !Sub 'www.${DomainName}'
         - !Sub 'admin.${DomainName}'
         - !Sub 'api.${DomainName}'
