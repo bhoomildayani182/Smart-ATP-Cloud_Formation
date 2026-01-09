@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'Smart ATP - CloudFront Distribution'
+Description: 'Smart ATP - CloudFront Distribution (Working Version)'
 
 Parameters:
   ClientName:
@@ -8,56 +8,29 @@ Parameters:
 
   DomainName:
     Type: String
-    Description: 'Domain name'
-
-  FrontendBucketName:
-    Type: String
-    Description: 'Frontend S3 bucket name'
-
-  FrontendBucketDomainName:
-    Type: String
-    Description: 'Frontend S3 bucket domain name'
+    Description: 'Domain name for CloudFront alias'
 
   CertificateArn:
     Type: String
-    Description: 'ACM certificate ARN'
+    Description: 'ACM certificate ARN (must be in us-east-1)'
 
   CloudFrontFunctionArn:
     Type: String
-    Description: 'CloudFront Function ARN'
+    Description: 'CloudFront Function ARN for path rewriting'
 
 Resources:
-  # ============================================================================
-  # Origin Access Identity
-  # ============================================================================
-  CloudFrontOriginAccessIdentity:
-    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+  # Origin Access Control (replaces deprecated OAI)
+  CloudFrontOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
     Properties:
-      CloudFrontOriginAccessIdentityConfig:
-        Comment: !Sub 'OAI for ${DomainName}'
+      OriginAccessControlConfig:
+        Name: !Sub '${ClientName}-oac'
+        Description: !Sub 'OAC for ${DomainName} S3 bucket'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
 
-  # Update S3 bucket policy to allow CloudFront OAI
-  FrontendBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref FrontendBucketName
-      PolicyDocument:
-        Statement:
-          - Sid: AllowCloudFrontOAI
-            Effect: Allow
-            Principal:
-              CanonicalUser: !GetAtt CloudFrontOriginAccessIdentity.S3CanonicalUserId
-            Action: 's3:GetObject'
-            Resource: !Sub 'arn:aws:s3:::${FrontendBucketName}/*'
-          - Sid: PublicReadGetObject
-            Effect: Allow
-            Principal: '*'
-            Action: 's3:GetObject'
-            Resource: !Sub 'arn:aws:s3:::${FrontendBucketName}/*'
-
-  # ============================================================================
   # CloudFront Distribution
-  # ============================================================================
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -67,11 +40,16 @@ Resources:
         Aliases:
           - !Ref DomainName
         DefaultRootObject: index.html
+        
+        # S3 Origin Configuration
         Origins:
           - Id: S3Origin
-            DomainName: !Ref FrontendBucketDomainName
+            DomainName: !Sub '${DomainName}.s3.us-east-1.amazonaws.com'
             S3OriginConfig:
-              OriginAccessIdentity: !Sub 'origin-access-identity/cloudfront/${CloudFrontOriginAccessIdentity}'
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !GetAtt CloudFrontOriginAccessControl.Id
+        
+        # Default Cache Behavior
         DefaultCacheBehavior:
           TargetOriginId: S3Origin
           ViewerProtocolPolicy: redirect-to-https
@@ -83,13 +61,19 @@ Resources:
             - GET
             - HEAD
           Compress: true
-          ForwardedValues:
-            QueryString: false
-            Cookies:
-              Forward: none
+          
+          # Use AWS Managed Cache Policy (CachingOptimized)
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          
+          # Use AWS Managed Origin Request Policy (CORS-S3Origin)
+          OriginRequestPolicyId: 88a5eaf4-2fd4-4709-b370-b4c650ea3fcf
+          
+          # CloudFront Function Association
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !Ref CloudFrontFunctionArn
+        
+        # Custom Error Responses for SPA routing
         CustomErrorResponses:
           - ErrorCode: 404
             ResponseCode: 200
@@ -99,25 +83,44 @@ Resources:
             ResponseCode: 200
             ResponsePagePath: /en-US/index.html
             ErrorCachingMinTTL: 300
+        
+        # SSL/TLS Configuration
         ViewerCertificate:
           AcmCertificateArn: !Ref CertificateArn
           SslSupportMethod: sni-only
           MinimumProtocolVersion: TLSv1.2_2021
-        HttpVersion: http2
+        
+        # Performance Settings
+        HttpVersion: http2and3
         PriceClass: PriceClass_100
+        
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-cloudfront'
+        - Key: Client
+          Value: !Ref ClientName
 
 Outputs:
   DistributionId:
     Description: 'CloudFront Distribution ID'
     Value: !Ref CloudFrontDistribution
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionId'
 
   DistributionDomainName:
     Description: 'CloudFront Distribution Domain Name'
     Value: !GetAtt CloudFrontDistribution.DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-DomainName'
 
   DistributionHostedZoneId:
-    Description: 'CloudFront Distribution Hosted Zone ID'
-    Value: Z2FDTNDATAQYW2  # This is the fixed hosted zone ID for all CloudFront distributions
+    Description: 'CloudFront Distribution Hosted Zone ID (for Route53)'
+    Value: Z2FDTNDATAQYW2
+    Export:
+      Name: !Sub '${AWS::StackName}-HostedZoneId'
+
+  OriginAccessControlId:
+    Description: 'Origin Access Control ID'
+    Value: !GetAtt CloudFrontOriginAccessControl.Id
+    Export:
+      Name: !Sub '${AWS::StackName}-OACId'
