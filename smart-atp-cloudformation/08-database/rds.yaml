@@ -24,6 +24,7 @@ Parameters:
     AllowedValues:
       - 'true'
       - 'false'
+    Default: "false"
 
   VpcId:
     Type: String
@@ -80,7 +81,7 @@ Resources:
       DBInstanceIdentifier: !Sub 'ecssmartatp${ClientName}prod'
       DBName: smartatp
       Engine: mysql
-      EngineVersion: '8.0.35'
+      EngineVersion: '8.0.43'
       DBInstanceClass: !Ref DBInstanceClass
       AllocatedStorage: !Ref DBAllocatedStorage
       StorageType: gp3

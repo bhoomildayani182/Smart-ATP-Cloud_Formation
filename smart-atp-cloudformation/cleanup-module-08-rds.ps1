@@ -123,7 +123,7 @@ if (-not $KeepSecrets) {
     if ($secretsStack) {
         # Force delete secrets (skip recovery window)
         Write-Host "  Force deleting secrets (no recovery)..." -ForegroundColor Gray
-        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName" --force-delete-without-recovery --region $Region 2>$null
+        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/app" --force-delete-without-recovery --region $Region 2>$null
         aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/jwt" --force-delete-without-recovery --region $Region 2>$null
         aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/apikey" --force-delete-without-recovery --region $Region 2>$null
         
@@ -184,3 +184,21 @@ if (-not $KeepNetworking) {
 Write-Host "`n=============================================" -ForegroundColor Cyan
 Write-Host "All RDS test resources have been cleaned up." -ForegroundColor Green
 Write-Host "=============================================" -ForegroundColor Cyan
+
+
+aws cloudformation create-stack `
+        --stack-name $RdsStackName `
+        --template-body file://08-database/rds.yaml `
+        --parameters `
+            ParameterKey=ClientName,ParameterValue="adaptscaletechnologies" `
+            ParameterKey=Environment,ParameterValue="production" `
+            ParameterKey=DBInstanceClass,ParameterValue="db.t3.small" `
+            ParameterKey=DBAllocatedStorage,ParameterValue=20 `
+            ParameterKey=EnableMultiAZ,ParameterValue="false" `
+            ParameterKey=VpcId,ParameterValue="vpc-01451bc6de24024f7" `
+            ParameterKey=PrivateSubnet1,ParameterValue="subnet-00f3f01070b13fbbb" `
+            ParameterKey=PrivateSubnet2,ParameterValue="subnet-02271d7bf7f5b6c92" `
+            ParameterKey=RdsSecurityGroup,ParameterValue="sg-023a03a6790c71ea3" `
+            ParameterKey=ParameterGroupName,ParameterValue="smartatpcustomerparametergroup" `
+            ParameterKey=MasterPassword,ParameterValue="s4U9*;C1j7lwnj3NoU?Y-t6i|gnZg,mb" `
+        --region $Region | Out-Null

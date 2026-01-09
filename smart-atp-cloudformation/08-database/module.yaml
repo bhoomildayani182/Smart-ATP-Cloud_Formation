@@ -1,0 +1,141 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - RDS Module - Orchestrates Networking, Secrets, and Database'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name (lowercase, alphanumeric and hyphens only)'
+    AllowedPattern: '^[a-z0-9-]+$'
+    ConstraintDescription: 'ClientName must contain only lowercase letters, numbers, and hyphens'
+
+  Environment:
+    Type: String
+    Description: 'Environment type'
+    Default: 'production'
+    AllowedValues:
+      - production
+      - staging
+      - development
+
+  VpcCIDR:
+    Type: String
+    Description: 'VPC CIDR block'
+    Default: '10.0.0.0/16'
+
+  DBInstanceClass:
+    Type: String
+    Description: 'RDS instance class'
+    Default: 'db.t3.micro'
+    AllowedValues:
+      - db.t3.micro
+      - db.t3.small
+      - db.t3.medium
+      - db.t3.large
+      - db.r5.large
+      - db.r5.xlarge
+
+  DBAllocatedStorage:
+    Type: Number
+    Description: 'RDS allocated storage in GB'
+    Default: 20
+    MinValue: 20
+
+  EnableMultiAZ:
+    Type: String
+    Description: 'Enable Multi-AZ for RDS'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  TemplatesBucketName:
+    Type: String
+    Description: 'S3 bucket name containing CloudFormation nested templates'
+    Default: 'smart-atp-cfn-templates'
+
+Resources:
+  # ============================================================================
+  # 1. Networking Infrastructure
+  # ============================================================================
+  NetworkingStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/01-networking/vpc.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        VpcCIDR: !Ref VpcCIDR
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-networking'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 2. Secrets Manager
+  # ============================================================================
+  SecretsStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/07-secrets/secrets-manager.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-secrets'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 3. Database Parameter Group
+  # ============================================================================
+  DatabaseParameterGroupStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-db-parameter-group'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 4. RDS Database (depends on all above)
+  # ============================================================================
+  DatabaseStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/rds.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        Environment: !Ref Environment
+        DBInstanceClass: !Ref DBInstanceClass
+        DBAllocatedStorage: !Ref DBAllocatedStorage
+        EnableMultiAZ: !Ref EnableMultiAZ
+        VpcId: !GetAtt NetworkingStack.Outputs.VpcId
+        PrivateSubnet1: !GetAtt NetworkingStack.Outputs.PrivateSubnet1
+        PrivateSubnet2: !GetAtt NetworkingStack.Outputs.PrivateSubnet2
+        RdsSecurityGroup: !GetAtt NetworkingStack.Outputs.RdsSecurityGroup
+        ParameterGroupName: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
+        MasterPassword: !Sub '{{resolve:secretsmanager:${SecretsStack.Outputs.SecretArn}:SecretString:DB_PASSWORD}}'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-database'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - NetworkingStack
+      - SecretsStack
+      - DatabaseParameterGroupStack
+
+Outputs:
+  VpcId:
+    Description: 'VPC ID'
+    Value: !GetAtt NetworkingStack.Outputs.VpcId
+
+  DatabaseEndpoint:
+    Description: 'RDS Database Endpoint'
+    Value: !GetAtt DatabaseStack.Outputs.RdsEndpoint
+
+  SecretName:
+    Description: 'Secrets Manager Secret Name'
+    Value: !GetAtt SecretsStack.Outputs.SecretName
