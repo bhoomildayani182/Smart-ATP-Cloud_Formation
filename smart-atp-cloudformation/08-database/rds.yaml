@@ -51,8 +51,12 @@ Parameters:
     Description: 'Master password from Secrets Manager'
     NoEcho: true
 
+  MasterUsername:
+    Type: String
+    Description: 'Master username from Secrets Manager'
+
 Conditions:
-  IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'true']
+  IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'false']
 
 Resources:
   # ============================================================================
@@ -60,6 +64,8 @@ Resources:
   # ============================================================================
   DBSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       DBSubnetGroupName: !Sub 'ecs-smart-atp-${ClientName}-db-subnet-group'
       DBSubnetGroupDescription: !Sub 'Subnet group for Smart ATP ${ClientName} RDS'
@@ -86,7 +92,7 @@ Resources:
       AllocatedStorage: !Ref DBAllocatedStorage
       StorageType: gp3
       StorageEncrypted: true
-      MasterUsername: admin
+      MasterUsername: !Ref MasterUsername
       MasterUserPassword: !Ref MasterPassword
       MultiAZ: !If [IsMultiAZ, true, false]
       DBSubnetGroupName: !Ref DBSubnetGroup
@@ -95,8 +101,8 @@ Resources:
       DBParameterGroupName: !Ref ParameterGroupName
       PubliclyAccessible: false
       BackupRetentionPeriod: 7
-      PreferredBackupWindow: '03:00-04:00'
-      PreferredMaintenanceWindow: 'sun:04:00-sun:05:00'
+      PreferredBackupWindow: '19:00-20:00'
+      PreferredMaintenanceWindow: 'sun:20:00-sun:21:00'
       EnableCloudwatchLogsExports:
         - error
         - general

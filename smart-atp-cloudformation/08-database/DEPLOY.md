@@ -36,7 +36,7 @@
 # With custom settings
 .\deploy-module-08-rds.ps1 `
   -ClientName "gujaratyoga" `
-  -DBInstanceClass "db.t3.small" `
+  -DBInstanceClass "db.t3.micro" `
   -DBAllocatedStorage 50 `
   -EnableMultiAZ "true"
 ```
@@ -161,7 +161,7 @@ The cleanup script automatically handles:
 | Resource | Estimated Cost |
 |----------|---------------|
 | `db.t3.micro` (Single-AZ) | ~$15-20 |
-| `db.t3.small` (Single-AZ) | ~$25-35 |
+| `db.t3.micro` (Single-AZ) | ~$25-35 |
 | `db.t3.micro` (Multi-AZ) | ~$30-40 |
 | NAT Gateway | ~$32 |
 | Storage (20GB) | ~$2 |

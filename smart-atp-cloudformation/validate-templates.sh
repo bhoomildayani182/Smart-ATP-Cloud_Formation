@@ -71,7 +71,7 @@ echo ""
 
 # Validate DNS/ACM templates
 echo "=== DNS & ACM Templates ==="
-validate_template "02-dns-acm/certificate.yaml"
+validate_template "02-dns-acm/acm-certificate.yaml"
 validate_template "02-dns-acm/dns-records.yaml"
 echo ""
 
