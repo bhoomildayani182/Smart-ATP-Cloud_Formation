@@ -37,7 +37,7 @@ Parameters:
     Default: 'db.t3.micro'
     AllowedValues:
       - db.t3.micro
-      - db.t3.small
+      - db.t3.micro
       - db.t3.medium
       - db.t3.large
       - db.r5.large

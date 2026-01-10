@@ -13,7 +13,7 @@
   },
   {
     "ParameterKey": "DBInstanceClass",
-    "ParameterValue": "db.t3.small"
+    "ParameterValue": "db.t3.micro"
   },
   {
     "ParameterKey": "DBAllocatedStorage",

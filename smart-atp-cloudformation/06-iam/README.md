@@ -108,6 +108,11 @@ EventBridgeRoleArn:
 - **EventBridge:** Publish events
 - **API Gateway:** Invoke API endpoints and manage WebSocket connections
 - **CloudWatch:** Create log groups and write logs
+- **Secrets Manager:** 
+    - `GetSecretValue`, `DescribeSecret`
+    - `GetResourcePolicy` (Newly Added)
+    - `ListSecretVersionIds` (Newly Added)
+    - *Scope*: `arn:aws:secretsmanager:REGION:ACCOUNT:secret:prod/SmartATP/${ClientName}-*` (Synced with Secrets Manager naming)
 
 ### CodePipeline Role
 - **S3:** Access pipeline artifacts bucket
@@ -129,8 +134,11 @@ cd ..\04-s3
 .\deploy-module-04-s3.ps1
 ```
 
-### Error: "Stack already exists"
-**Solution:** The script handles this automatically. It will update the existing stack instead of creating a new one.
+### Script Updates
+The deployment script `deploy-module-06-iam.ps1` has been refactored to use `aws cloudformation deploy`. This ensures:
+- **Idempotency**: Safely handles create vs update automatically.
+- **Consistent Logging**: Uses the same live-icon logging system as RDS/ECS scripts.
+- **Robustness**: Automatically waits for stack events in a background job.
 
 ### Error: "Insufficient permissions to create IAM roles"
 **Solution:** Ensure your AWS credentials have IAM permissions:

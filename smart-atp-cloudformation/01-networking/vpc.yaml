@@ -37,6 +37,9 @@ Resources:
 
   AttachGateway:
     Type: AWS::EC2::VPCGatewayAttachment
+    DependsOn:
+      - VPC
+      - InternetGateway
     Properties:
       VpcId: !Ref VPC
       InternetGatewayId: !Ref InternetGateway
@@ -46,6 +49,7 @@ Resources:
   # ============================================================================
   PublicSubnet1:
     Type: AWS::EC2::Subnet
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       CidrBlock: !Select [0, !Cidr [!Ref VpcCIDR, 4, 8]]
@@ -57,6 +61,7 @@ Resources:
 
   PublicSubnet2:
     Type: AWS::EC2::Subnet
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       CidrBlock: !Select [1, !Cidr [!Ref VpcCIDR, 4, 8]]
@@ -71,6 +76,7 @@ Resources:
   # ============================================================================
   PrivateSubnet1:
     Type: AWS::EC2::Subnet
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       CidrBlock: !Select [2, !Cidr [!Ref VpcCIDR, 4, 8]]
@@ -81,6 +87,7 @@ Resources:
 
   PrivateSubnet2:
     Type: AWS::EC2::Subnet
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       CidrBlock: !Select [3, !Cidr [!Ref VpcCIDR, 4, 8]]
@@ -103,6 +110,10 @@ Resources:
 
   NatGateway:
     Type: AWS::EC2::NatGateway
+    DependsOn:
+      - NatGatewayEIP
+      - PublicSubnet1
+      - AttachGateway
     Properties:
       AllocationId: !GetAtt NatGatewayEIP.AllocationId
       SubnetId: !Ref PublicSubnet1
@@ -115,6 +126,7 @@ Resources:
   # ============================================================================
   PublicRouteTable:
     Type: AWS::EC2::RouteTable
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       Tags:
@@ -123,7 +135,9 @@ Resources:
 
   PublicRoute:
     Type: AWS::EC2::Route
-    DependsOn: AttachGateway
+    DependsOn:
+      - PublicRouteTable
+      - AttachGateway
     Properties:
       RouteTableId: !Ref PublicRouteTable
       DestinationCidrBlock: '0.0.0.0/0'
@@ -131,18 +145,25 @@ Resources:
 
   PublicSubnet1RouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
+    DependsOn:
+      - PublicSubnet1
+      - PublicRouteTable
     Properties:
       SubnetId: !Ref PublicSubnet1
       RouteTableId: !Ref PublicRouteTable
 
   PublicSubnet2RouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
+    DependsOn:
+      - PublicSubnet2
+      - PublicRouteTable
     Properties:
       SubnetId: !Ref PublicSubnet2
       RouteTableId: !Ref PublicRouteTable
 
   PrivateRouteTable:
     Type: AWS::EC2::RouteTable
+    DependsOn: VPC
     Properties:
       VpcId: !Ref VPC
       Tags:
@@ -151,6 +172,9 @@ Resources:
 
   PrivateRoute:
     Type: AWS::EC2::Route
+    DependsOn:
+      - PrivateRouteTable
+      - NatGateway
     Properties:
       RouteTableId: !Ref PrivateRouteTable
       DestinationCidrBlock: '0.0.0.0/0'
@@ -158,12 +182,18 @@ Resources:
 
   PrivateSubnet1RouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
+    DependsOn:
+      - PrivateSubnet1
+      - PrivateRouteTable
     Properties:
       SubnetId: !Ref PrivateSubnet1
       RouteTableId: !Ref PrivateRouteTable
 
   PrivateSubnet2RouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
+    DependsOn:
+      - PrivateSubnet2
+      - PrivateRouteTable
     Properties:
       SubnetId: !Ref PrivateSubnet2
       RouteTableId: !Ref PrivateRouteTable
@@ -175,6 +205,7 @@ Resources:
   # ALB Security Group
   AlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DependsOn: VPC
     Properties:
       GroupName: !Sub 'ecs-smart-atp-${ClientName}-alb-sg'
       GroupDescription: 'Security group for Application Load Balancer'
@@ -201,6 +232,7 @@ Resources:
   # NLB Security Group (Network Load Balancers don't use security groups, but we create for consistency)
   NlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DependsOn: VPC
     Properties:
       GroupName: !Sub 'ecs-smart-atp-${ClientName}-nlb-sg'
       GroupDescription: 'Security group for Network Load Balancer'
@@ -222,6 +254,9 @@ Resources:
   # ECS Security Group
   EcsSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DependsOn:
+      - VPC
+      - AlbSecurityGroup
     Properties:
       GroupName: !Sub 'ecs-smart-atp-${ClientName}-sg'
       GroupDescription: 'Security group for ECS tasks'
@@ -253,6 +288,10 @@ Resources:
   # RDS Security Group
   RdsSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    DependsOn:
+      - VPC
+      - EcsSecurityGroup
     Properties:
       GroupName: !Sub 'ecs-smart-atp-${ClientName}-rds-sg'
       GroupDescription: 'Security group for RDS MySQL'

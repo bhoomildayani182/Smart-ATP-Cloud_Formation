@@ -59,6 +59,12 @@ Before deploying, ensure the following:
 *   **RDS (`rds.yaml`)**:
     *   Updated default `EngineVersion` to `8.0.43`.
     *   Added explicit `Default: "false"` for `EnableMultiAZ` parameter.
+    *   **Added `DeletionPolicy: Retain`** to `DBSubnetGroup` to prevent accidental loss of network configuration.
+    *   **Updated Schedules**:
+        *   Backup Window: `19:00-20:00` UTC
+        *   Maintenance Window: `sun:20:00-sun:21:00` UTC
+*   **Parameter Group (`parameter-group.yaml`)**:
+    *   **Added `DeletionPolicy: Retain`** to prevent accidental deletion of custom DB parameters.
 *   **CloudFront (`distribution.yaml`)**:
     *   Migrated from OAI to **Origin Access Control (OAC)** for better S3 security.
     *   Added `CachePolicyId` and `OriginRequestPolicyId` (Managed Policies).

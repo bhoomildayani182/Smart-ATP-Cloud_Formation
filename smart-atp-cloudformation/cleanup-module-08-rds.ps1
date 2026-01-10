@@ -123,9 +123,9 @@ if (-not $KeepSecrets) {
     if ($secretsStack) {
         # Force delete secrets (skip recovery window)
         Write-Host "  Force deleting secrets (no recovery)..." -ForegroundColor Gray
-        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/app" --force-delete-without-recovery --region $Region 2>$null
-        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/jwt" --force-delete-without-recovery --region $Region 2>$null
-        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/apikey" --force-delete-without-recovery --region $Region 2>$null
+        aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName" --force-delete-without-recovery --region $Region 2>$null
+        # aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/jwt" --force-delete-without-recovery --region $Region 2>$null
+        # aws secretsmanager delete-secret --secret-id "prod/SmartATP/$ClientName/apikey" --force-delete-without-recovery --region $Region 2>$null
         
         Start-Sleep -Seconds 5
         
@@ -192,7 +192,7 @@ aws cloudformation create-stack `
         --parameters `
             ParameterKey=ClientName,ParameterValue="adaptscaletechnologies" `
             ParameterKey=Environment,ParameterValue="production" `
-            ParameterKey=DBInstanceClass,ParameterValue="db.t3.small" `
+            ParameterKey=DBInstanceClass,ParameterValue="db.t3.micro" `
             ParameterKey=DBAllocatedStorage,ParameterValue=20 `
             ParameterKey=EnableMultiAZ,ParameterValue="false" `
             ParameterKey=VpcId,ParameterValue="vpc-01451bc6de24024f7" `

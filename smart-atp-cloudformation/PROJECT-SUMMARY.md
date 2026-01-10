@@ -91,7 +91,7 @@
 
 ### Production (ruhof, pctest)
 - VPC: 10.0.0.0/16 (ruhof), 10.2.0.0/16 (pctest)
-- DB: db.t3.small, Multi-AZ enabled
+- DB: db.t3.micro, Multi-AZ enabled
 - ECS: 512 CPU, 1024 Memory
 - Desired tasks: 2
 - Environment: production
