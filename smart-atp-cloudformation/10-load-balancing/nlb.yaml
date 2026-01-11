@@ -33,9 +33,11 @@ Resources:
       HealthCheckEnabled: true
       HealthCheckProtocol: TCP
       HealthCheckIntervalSeconds: 30
-      HealthyThresholdCount: 2
+      HealthyThresholdCount: 5
       UnhealthyThresholdCount: 2
-      DeregistrationDelay: 30
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
       Tags:
         - Key: Name
           Value: !Sub 'ecs-smart-atp-${ClientName}-report-tg'
@@ -69,6 +71,9 @@ Resources:
       DefaultActions:
         - Type: forward
           TargetGroupArn: !Ref ReportTargetGroup
+    DependsOn:
+      - ReportTargetGroup
+      - NetworkLoadBalancer
 
 Outputs:
   NlbArn:
