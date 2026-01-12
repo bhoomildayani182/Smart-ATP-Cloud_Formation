@@ -120,11 +120,25 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "  Custom Domain: https://$DOMAIN_NAME" -ForegroundColor White
     Write-Host "  OAC ID: $OAC_ID" -ForegroundColor White
     
+    Write-Host "`nConfiguring DNS..." -ForegroundColor Cyan
+    Write-Host "  Running DNS configuration script..." -ForegroundColor Yellow
+    
+    # Run DNS configuration script
+    & ".\configure-dns-cloudfront.ps1"
+    
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "`n✓ DNS configured successfully!" -ForegroundColor Green
+        Write-Host "`nYour site should be accessible at: https://$DOMAIN_NAME" -ForegroundColor Green
+        Write-Host "Note: DNS propagation may take 1-5 minutes" -ForegroundColor Yellow
+    } else {
+        Write-Host "`n⚠ DNS configuration failed" -ForegroundColor Yellow
+        Write-Host "You can manually run: .\configure-dns-cloudfront.ps1" -ForegroundColor White
+    }
+    
     Write-Host "`nNext Steps:" -ForegroundColor Cyan
     Write-Host "  1. Upload frontend files to S3 bucket: $DOMAIN_NAME" -ForegroundColor White
-    Write-Host "  2. Update S3 bucket policy to allow CloudFront OAC access" -ForegroundColor White
-    Write-Host "  3. Test CloudFront URL: https://$DIST_DOMAIN" -ForegroundColor White
-    Write-Host "  4. Configure Route53 DNS to point to CloudFront" -ForegroundColor White
+    Write-Host "  2. Wait 1-2 minutes for DNS propagation" -ForegroundColor White
+    Write-Host "  3. Test your site: https://$DOMAIN_NAME" -ForegroundColor White
     
 } else {
     Write-Host "`n========================================" -ForegroundColor Red

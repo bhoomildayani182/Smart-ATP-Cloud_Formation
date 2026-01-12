@@ -56,7 +56,6 @@ Resources:
           AllowedMethods:
             - GET
             - HEAD
-            - OPTIONS
           CachedMethods:
             - GET
             - HEAD
@@ -73,15 +72,15 @@ Resources:
             - EventType: viewer-request
               FunctionARN: !Ref CloudFrontFunctionArn
         
-        # Custom Error Responses for SPA routing
+          # Custom Error Responses for SPA routing
         CustomErrorResponses:
-          - ErrorCode: 404
+          - ErrorCode: 400
             ResponseCode: 200
-            ResponsePagePath: /en-US/index.html
+            ResponsePagePath: /index.html
             ErrorCachingMinTTL: 300
           - ErrorCode: 403
             ResponseCode: 200
-            ResponsePagePath: /en-US/index.html
+            ResponsePagePath: /index.html
             ErrorCachingMinTTL: 300
         
         # SSL/TLS Configuration
@@ -99,6 +98,23 @@ Resources:
           Value: !Sub '${ClientName}-cloudfront'
         - Key: Client
           Value: !Ref ClientName
+
+  # Bucket Policy for OAC
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DomainName
+      PolicyDocument:
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipal
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub 'arn:aws:s3:::${DomainName}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
 
 Outputs:
   DistributionId:
