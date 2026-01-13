@@ -34,7 +34,7 @@ $TaskDefStackName    = "smart-atp-$ClientName-ecs-task-definitions"
 function Assert-NotEmpty {
     param($Name, $Value)
     if (-not $Value) {
-        throw "❌ Required value '$Name' is empty. Ensure the dependent stack exists and outputs are correct."
+        throw "ERROR: Required value '$Name' is empty. Ensure the dependent stack exists and outputs are correct."
     }
 }
 
@@ -44,20 +44,20 @@ function Wait-ForECSReady {
         [int]$TimeoutSeconds = 120
     )
 
-    Write-Host "⏳ Waiting for ECS service to become ready..." -ForegroundColor Yellow
+    Write-Host "Waiting for ECS service to become ready..." -ForegroundColor Yellow
 
     $start = Get-Date
     while ((Get-Date) -lt $start.AddSeconds($TimeoutSeconds)) {
         try {
             aws ecs list-clusters --region $Region | Out-Null
-            Write-Host "✅ ECS is ready." -ForegroundColor Green
+            Write-Host "ECS is ready." -ForegroundColor Green
             return
         } catch {
             Start-Sleep -Seconds 5
         }
     }
 
-    throw "❌ ECS did not become ready within $TimeoutSeconds seconds"
+    throw "ERROR: ECS did not become ready within $TimeoutSeconds seconds"
 }
 
 
@@ -116,10 +116,10 @@ function Deploy-StackWithLogging {
                     $reason = if ($event.ResourceStatusReason) { " - $($event.ResourceStatusReason)" } else { "" }
                     
                     $icon = switch -Wildcard ($status) {
-                        "*COMPLETE" { "✅" }
-                        "*IN_PROGRESS" { "⏳" }
-                        "*FAILED" { "❌" }
-                        default { "ℹ️" }
+                        "*COMPLETE" { "[OK]" }
+                        "*IN_PROGRESS" { "[...]" }
+                        "*FAILED" { "[X]" }
+                        default { "[i]" }
                     }
                     
                     $color = switch -Wildcard ($status) {
@@ -143,10 +143,10 @@ function Deploy-StackWithLogging {
     $stackStatus = aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].StackStatus" --output text 2>$null
     
     if ($stackStatus -in "CREATE_COMPLETE", "UPDATE_COMPLETE", "IMPORT_COMPLETE") {
-        Write-Host "✅ $StackName deployed successfully." -ForegroundColor Green
+        Write-Host "SUCCESS: $StackName deployed successfully." -ForegroundColor Green
         return $true
     } else {
-        Write-Host "❌ $StackName deployment FAILED. Status: $stackStatus" -ForegroundColor Red
+        Write-Host "FAILED: $StackName deployment FAILED. Status: $stackStatus" -ForegroundColor Red
         return $false
     }
 }
@@ -214,4 +214,5 @@ if (-not (Deploy-StackWithLogging -StackName $TaskDefStackName -TemplateFile "09
     -ParameterOverrides "ClientName=$ClientName", "ContainerCPU=512", "ContainerMemory=1024", "ApiRepositoryUri=$ApiRepo", "ReportRepositoryUri=$ReportRepo", "WorkerRepositoryUri=$WorkerRepo", "TaskExecutionRoleArn=$TaskExecRole", "TaskRoleArn=$TaskRole", "SecretArn=$SecretArn", "SecretName=$SecretName" `
     -Region $Region)) { exit 1 }
 
-Write-Host "`n✅ All ECS modules deployed successfully!" -ForegroundColor Green
+Write-Host ""
+Write-Host "SUCCESS: All ECS modules deployed successfully!" -ForegroundColor Green
