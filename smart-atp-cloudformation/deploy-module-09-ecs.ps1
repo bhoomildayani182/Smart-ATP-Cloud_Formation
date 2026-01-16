@@ -199,8 +199,9 @@ Assert-NotEmpty "SecretArn" $SecretArn
 Assert-NotEmpty "SecretName" $SecretName
 
 
-# 6. RDS (Skipped, utilizing existing)
-# ...
+# 6. RDS (Get Output)
+$DbHost = Get-StackOutput $RdsStackName "RdsEndpoint" $Region
+Assert-NotEmpty "DbHost" $DbHost
 
 Wait-ForECSReady -Region $Region
 
@@ -209,9 +210,9 @@ if (-not (Deploy-StackWithLogging -StackName $ClusterStackName -TemplateFile "09
 $ClusterArn = Get-StackOutput $ClusterStackName "ClusterArn" $Region
 
 # 8. ECS Task Definitions
-# Parameters: ClientName, ContainerCPU, ContainerMemory, ApiRepositoryUri, ReportRepositoryUri, WorkerRepositoryUri, TaskExecutionRoleArn, TaskRoleArn, SecretArn, SecretName
+# Parameters: ClientName, ContainerCPU, ContainerMemory, ApiRepositoryUri, ReportRepositoryUri, WorkerRepositoryUri, TaskExecutionRoleArn, TaskRoleArn, SecretArn, SecretName, DbHost
 if (-not (Deploy-StackWithLogging -StackName $TaskDefStackName -TemplateFile "09-ecs/task-definitions.yaml" `
-    -ParameterOverrides "ClientName=$ClientName", "ContainerCPU=512", "ContainerMemory=1024", "ApiRepositoryUri=$ApiRepo", "ReportRepositoryUri=$ReportRepo", "WorkerRepositoryUri=$WorkerRepo", "TaskExecutionRoleArn=$TaskExecRole", "TaskRoleArn=$TaskRole", "SecretArn=$SecretArn", "SecretName=$SecretName" `
+    -ParameterOverrides "ClientName=$ClientName", "ContainerCPU=512", "ContainerMemory=1024", "ApiRepositoryUri=$ApiRepo", "ReportRepositoryUri=$ReportRepo", "WorkerRepositoryUri=$WorkerRepo", "TaskExecutionRoleArn=$TaskExecRole", "TaskRoleArn=$TaskRole", "SecretArn=$SecretArn", "SecretName=$SecretName", "DbHost=$DbHost" `
     -Region $Region)) { exit 1 }
 
 Write-Host ""

@@ -30,10 +30,6 @@ Parameters:
     Type: String
     Description: 'Target Group ARN'
 
-  ContainerName:
-    Type: String
-    Description: 'Container name'
-
 Resources:
   # ============================================================================
   # ECS Service
@@ -62,10 +58,10 @@ Resources:
           SecurityGroups:
             - !Ref EcsSecurityGroup
       LoadBalancers:
-        - ContainerName: !Ref ContainerName
+        - ContainerName: !Sub 'ecs-smart-atp-${ClientName}-report-container'
           ContainerPort: 80
           TargetGroupArn: !Ref TargetGroupArn
-      HealthCheckGracePeriodSeconds: 60
+      HealthCheckGracePeriodSeconds: 120
       Tags:
         - Key: Name
           Value: !Sub 'ecs-smart-atp-${ClientName}-report-service'

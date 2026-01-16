@@ -42,6 +42,10 @@ Parameters:
     Type: String
     Description: 'Secrets Manager Secret Name'
 
+  DbHost:
+    Type: String
+    Description: 'RDS Endpoint'
+
 Resources:
   # ============================================================================
   # CloudWatch Log Groups
@@ -92,9 +96,9 @@ Resources:
               Value: !Ref AWS::Region
             - Name: NODE_ENV
               Value: production
-          Secrets:
             - Name: DB_HOST
-              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+              Value: !Ref DbHost
+          Secrets:
             - Name: DB_USER
               ValueFrom: !Sub '${SecretArn}:DB_USER::'
             - Name: DB_PASSWORD
@@ -139,9 +143,9 @@ Resources:
               Value: !Ref AWS::Region
             - Name: NODE_ENV
               Value: production
-          Secrets:
             - Name: DB_HOST
-              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+              Value: !Ref DbHost
+          Secrets:
             - Name: DB_USER
               ValueFrom: !Sub '${SecretArn}:DB_USER::'
             - Name: DB_PASSWORD
@@ -183,9 +187,9 @@ Resources:
               Value: !Ref AWS::Region
             - Name: NODE_ENV
               Value: production
-          Secrets:
             - Name: DB_HOST
-              ValueFrom: !Sub '${SecretArn}:DB_HOST::'
+              Value: !Ref DbHost
+          Secrets:
             - Name: DB_USER
               ValueFrom: !Sub '${SecretArn}:DB_USER::'
             - Name: DB_PASSWORD
