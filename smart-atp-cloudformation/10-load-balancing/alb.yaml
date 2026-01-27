@@ -33,7 +33,7 @@ Resources:
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
-      Name: !Sub 'ecs-smart-atp-${ClientName}-tg'
+      Name: !Sub '${ClientName}-api-tg'
       Port: 80
       Protocol: HTTP
       TargetType: ip
@@ -52,7 +52,7 @@ Resources:
           Value: '30'
       Tags:
         - Key: Name
-          Value: !Sub 'ecs-smart-atp-${ClientName}-tg'
+          Value: !Sub '${ClientName}-api-tg'
 
   # ============================================================================
   # Application Load Balancer
@@ -60,7 +60,7 @@ Resources:
   ApplicationLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
-      Name: !Sub 'ecs-smart-atp-${ClientName}-alb'
+      Name: !Sub '${ClientName}-alb'
       Type: application
       Scheme: internet-facing
       IpAddressType: ipv4

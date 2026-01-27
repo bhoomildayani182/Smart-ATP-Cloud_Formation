@@ -25,7 +25,7 @@ Resources:
   ReportTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
-      Name: !Sub 'ecs-smart-atp-${ClientName}-report-tg'
+      Name: !Sub '${ClientName}-rpt-tg'
       Port: 80
       Protocol: TCP
       TargetType: ip
@@ -40,7 +40,7 @@ Resources:
           Value: '30'
       Tags:
         - Key: Name
-          Value: !Sub 'ecs-smart-atp-${ClientName}-report-tg'
+          Value: !Sub '${ClientName}-rpt-tg'
 
   # ============================================================================
   # Network Load Balancer
@@ -48,7 +48,7 @@ Resources:
   NetworkLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
-      Name: !Sub 'ecs-smart-atp-${ClientName}-report-nlb'
+      Name: !Sub '${ClientName}-nlb'
       Type: network
       Scheme: internet-facing
       IpAddressType: ipv4
@@ -57,7 +57,7 @@ Resources:
         - !Ref PublicSubnet2
       Tags:
         - Key: Name
-          Value: !Sub 'ecs-smart-atp-${ClientName}-report-nlb'
+          Value: !Sub '${ClientName}-nlb'
 
   # ============================================================================
   # TCP Listener

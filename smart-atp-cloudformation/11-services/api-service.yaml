@@ -36,8 +36,6 @@ Resources:
   # ============================================================================
   ApiService:
     Type: AWS::ECS::Service
-    # Ensure Service creation doesn't start before parameters are resolved
-    # (Actually ECS service usually handles its own dependencies well, but explicit is requested)
     Properties:
       ServiceName: !Sub 'ecs-smart-atp-${ClientName}-service'
       Cluster: !Ref ClusterArn
@@ -48,6 +46,11 @@ Resources:
       DeploymentConfiguration:
         MaximumPercent: 200
         MinimumHealthyPercent: 100
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      DeploymentController:
+        Type: ECS
       NetworkConfiguration:
         AwsvpcConfiguration:
           AssignPublicIp: DISABLED
@@ -60,7 +63,8 @@ Resources:
         - ContainerName: !Sub 'ecs-smart-atp-${ClientName}-container'
           ContainerPort: 80
           TargetGroupArn: !Ref TargetGroupArn
-      HealthCheckGracePeriodSeconds: 120
+      HealthCheckGracePeriodSeconds: 300
+      EnableExecuteCommand: true
       Tags:
         - Key: Name
           Value: !Sub 'ecs-smart-atp-${ClientName}-service'
