@@ -1,0 +1,8 @@
+[
+    {
+        "Source": "smart-atp",
+        "DetailType": "PatientUpdate",
+        "Detail": "{\"clientName\":\"adaptscaletechnologies\",\"patientId\":\"12345\",\"updateType\":\"status_change\",\"timestamp\":\"2026-01-28T14:00:00Z\"}",
+        "EventBusName": "default"
+    }
+]

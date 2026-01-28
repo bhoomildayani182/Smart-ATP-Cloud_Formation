@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - EventBridge IAM Role'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name (e.g., adaptscaletechnologies)'
+
+Resources:
+  # ============================================================================
+  # IAM Role for EventBridge to invoke ECS tasks and API destinations
+  # ============================================================================
+  EventBridgeExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: EventBridgeExecutionPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # ECS Task Execution
+              - Effect: Allow
+                Action:
+                  - ecs:RunTask
+                Resource: '*'
+                Condition:
+                  ArnLike:
+                    ecs:cluster: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/ecs-smart-atp-${ClientName}-cluster'
+              
+              # IAM PassRole for ECS tasks
+              - Effect: Allow
+                Action:
+                  - iam:PassRole
+                Resource: '*'
+                Condition:
+                  StringLike:
+                    iam:PassedToService: ecs-tasks.amazonaws.com
+              
+              # API Destination invocation
+              - Effect: Allow
+                Action:
+                  - events:InvokeApiDestination
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub 'smart-atp-${ClientName}-eventbridge-role'
+
+Outputs:
+  EventBridgeRoleArn:
+    Description: 'EventBridge Execution Role ARN'
+    Value: !GetAtt EventBridgeExecutionRole.Arn
+    Export:
+      Name: !Sub 'smart-atp-${ClientName}-eventbridge-role-arn'
