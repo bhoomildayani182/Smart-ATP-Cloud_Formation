@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Pipeline Prerequisites (IAM Roles and S3 Bucket)'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name (e.g., adaptscaletechnologies)'
+
+Resources:
+  # ============================================================================
+  # S3 Bucket for Pipeline Artifacts
+  # ============================================================================
+  PipelineArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: !Sub 'smart-atp-${ClientName}-pipeline-artifacts'
+
+  # ============================================================================
+  # IAM Role for CodePipeline
+  # ============================================================================
+  CodePipelineServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CodePipelineServicePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # S3 Access
+              - Effect: Allow
+                Action:
+                  - s3:*
+                Resource:
+                  - !Sub '${PipelineArtifactsBucket.Arn}'
+                  - !Sub '${PipelineArtifactsBucket.Arn}/*'
+              
+              # ECS Deployment
+              - Effect: Allow
+                Action:
+                  - ecs:*
+                Resource: '*'
+              
+              # IAM PassRole
+              - Effect: Allow
+                Action:
+                  - iam:PassRole
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub 'smart-atp-${ClientName}-codepipeline-role'
+
+Outputs:
+  PipelineArtifactsBucketName:
+    Description: 'Pipeline Artifacts S3 Bucket Name'
+    Value: !Ref PipelineArtifactsBucket
+    Export:
+      Name: !Sub 'smart-atp-${ClientName}-pipeline-bucket'
+
+  PipelineArtifactsBucketArn:
+    Description: 'Pipeline Artifacts S3 Bucket ARN'
+    Value: !GetAtt PipelineArtifactsBucket.Arn
+    Export:
+      Name: !Sub 'smart-atp-${ClientName}-pipeline-bucket-arn'
+
+  CodePipelineRoleArn:
+    Description: 'CodePipeline Service Role ARN'
+    Value: !GetAtt CodePipelineServiceRole.Arn
+    Export:
+      Name: !Sub 'smart-atp-${ClientName}-codepipeline-role-arn'
