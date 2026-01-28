@@ -6,165 +6,152 @@ Parameters:
     Type: String
     Description: 'Client name'
 
-  ClusterArn:
-    Type: String
-    Description: 'ECS Cluster ARN'
-
-  WorkerTaskDefinitionArn:
-    Type: String
-    Description: 'Worker Task Definition ARN'
-
-  ReportTaskDefinitionArn:
-    Type: String
-    Description: 'Report Task Definition ARN'
-
-  PrivateSubnet1:
-    Type: String
-    Description: 'Private Subnet 1 ID'
-
-  PrivateSubnet2:
-    Type: String
-    Description: 'Private Subnet 2 ID'
-
-  EcsSecurityGroup:
-    Type: String
-    Description: 'ECS Security Group ID'
-
   EventBridgeRoleArn:
     Type: String
     Description: 'EventBridge Execution Role ARN'
 
-  ApiDestination1Arn:
+  RemoveExpiredRefreshTokenArn:
     Type: String
-    Description: 'API Destination 1 ARN'
+    Description: 'Remove Expired Refresh Token API Destination ARN'
 
-  ApiDestination2Arn:
+  SaveMissedScheduledTestsArn:
     Type: String
-    Description: 'API Destination 2 ARN'
+    Description: 'Save Missed Scheduled Tests API Destination ARN'
+
+  RemoveExpiredHubTokensArn:
+    Type: String
+    Description: 'Remove Expired Hub Tokens API Destination ARN'
+
+  CloseInactiveTicketsArn:
+    Type: String
+    Description: 'Close Inactive Tickets API Destination ARN'
+
+  NotifyTechSupportArn:
+    Type: String
+    Description: 'Notify Tech Support API Destination ARN'
+
+  NotifySuperAdminArn:
+    Type: String
+    Description: 'Notify Super Admin API Destination ARN'
+
+  NotifySuperAdminUnassignedArn:
+    Type: String
+    Description: 'Notify Super Admin Unassigned API Destination ARN'
+
+  ClearExpiredMdbDataArn:
+    Type: String
+    Description: 'Clear Expired MDB Data API Destination ARN'
 
 Resources:
   # ============================================================================
-  # Rule 1: Hourly Background Job (Worker)
+  # Rule 1: Every Day (5 targets)
   # ============================================================================
-  HourlyWorkerRule:
+  EveryDayRule:
     Type: AWS::Events::Rule
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-hourly-worker'
-      Description: 'Triggers worker task every hour for background jobs'
+      Name: !Sub '${ClientName}-EveryDay'
+      Description: 'Runs daily cleanup tasks'
+      ScheduleExpression: 'rate(1 day)'
+      State: ENABLED
+      Targets:
+        - Arn: !Ref CloseInactiveTicketsArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: CloseInactiveTicketsTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
+        - Arn: !Ref RemoveExpiredRefreshTokenArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: RemoveExpiredRefreshTokenTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
+        - Arn: !Ref ClearExpiredMdbDataArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: ClearExpiredMdbDataTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
+        - Arn: !Ref RemoveExpiredHubTokensArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: RemoveExpiredHubTokensTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
+        - Arn: !Ref SaveMissedScheduledTestsArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: SaveMissedScheduledTestsTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
+
+  # ============================================================================
+  # Rule 2: Every One Hour
+  # ============================================================================
+  EveryOneHourRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ClientName}-EveryOneHour'
+      Description: 'Runs every hour to notify super admin'
       ScheduleExpression: 'rate(1 hour)'
       State: ENABLED
       Targets:
-        - Arn: !Ref ClusterArn
+        - Arn: !Ref NotifySuperAdminArn
           RoleArn: !Ref EventBridgeRoleArn
-          Id: HourlyWorkerTarget
-          EcsParameters:
-            TaskDefinitionArn: !Ref WorkerTaskDefinitionArn
-            TaskCount: 1
-            LaunchType: FARGATE
-            NetworkConfiguration:
-              AwsVpcConfiguration:
-                AssignPublicIp: DISABLED
-                Subnets:
-                  - !Ref PrivateSubnet1
-                  - !Ref PrivateSubnet2
-                SecurityGroups:
-                  - !Ref EcsSecurityGroup
-            PlatformVersion: LATEST
-
-  # ============================================================================
-  # Rule 2: Daily Report Generation
-  # ============================================================================
-  DailyReportRule:
-    Type: AWS::Events::Rule
-    Properties:
-      Name: !Sub 'smart-atp-${ClientName}-daily-report'
-      Description: 'Generates daily reports at 8 AM UTC'
-      ScheduleExpression: 'cron(0 8 * * ? *)'
-      State: ENABLED
-      Targets:
-        - Arn: !Ref ClusterArn
-          RoleArn: !Ref EventBridgeRoleArn
-          Id: DailyReportTarget
-          EcsParameters:
-            TaskDefinitionArn: !Ref ReportTaskDefinitionArn
-            TaskCount: 1
-            LaunchType: FARGATE
-            NetworkConfiguration:
-              AwsVpcConfiguration:
-                AssignPublicIp: DISABLED
-                Subnets:
-                  - !Ref PrivateSubnet1
-                  - !Ref PrivateSubnet2
-                SecurityGroups:
-                  - !Ref EcsSecurityGroup
-            PlatformVersion: LATEST
-
-  # ============================================================================
-  # Rule 3: Data Sync (Every 30 minutes)
-  # ============================================================================
-  DataSyncRule:
-    Type: AWS::Events::Rule
-    Properties:
-      Name: !Sub 'smart-atp-${ClientName}-data-sync'
-      Description: 'Syncs data every 30 minutes via API destination'
-      ScheduleExpression: 'rate(30 minutes)'
-      State: ENABLED
-      Targets:
-        - Arn: !Ref ApiDestination1Arn
-          RoleArn: !Ref EventBridgeRoleArn
-          Id: DataSyncTarget
+          Id: NotifySuperAdminTarget
           HttpParameters:
             HeaderParameters:
               X-Event-Source: EventBridge
-            QueryStringParameters:
-              sync_type: scheduled
-          Input: !Sub |
-            {
-              "clientName": "${ClientName}",
-              "eventType": "data_sync",
-              "timestamp": "$.time"
-            }
 
   # ============================================================================
-  # Rule 4: Custom Event Pattern (Patient Updates)
+  # Rule 3: Every Five Minutes
   # ============================================================================
-  PatientUpdateRule:
+  EveryFiveMinuteRule:
     Type: AWS::Events::Rule
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-patient-update'
-      Description: 'Triggers on patient update events'
-      EventPattern:
-        source:
-          - smart-atp
-        detail-type:
-          - PatientUpdate
-        detail:
-          clientName:
-            - !Ref ClientName
+      Name: !Sub '${ClientName}-EveryFiveMinute'
+      Description: 'Runs every 5 minutes to notify tech support'
+      ScheduleExpression: 'rate(5 minutes)'
       State: ENABLED
       Targets:
-        - Arn: !Ref ApiDestination2Arn
+        - Arn: !Ref NotifyTechSupportArn
           RoleArn: !Ref EventBridgeRoleArn
-          Id: PatientUpdateTarget
+          Id: NotifyTechSupportTarget
           HttpParameters:
             HeaderParameters:
               X-Event-Source: EventBridge
-              X-Event-Type: PatientUpdate
-          InputPath: $.detail
+
+  # ============================================================================
+  # Rule 4: Every 60 Minutes
+  # ============================================================================
+  Every60MinuteRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${ClientName}-Every60Minute'
+      Description: 'Runs every 60 minutes to notify super admin for unassigned items'
+      ScheduleExpression: 'rate(60 minutes)'
+      State: ENABLED
+      Targets:
+        - Arn: !Ref NotifySuperAdminUnassignedArn
+          RoleArn: !Ref EventBridgeRoleArn
+          Id: NotifySuperAdminUnassignedTarget
+          HttpParameters:
+            HeaderParameters:
+              X-Event-Source: EventBridge
 
 Outputs:
   Rule1Arn:
-    Description: 'Hourly Worker Rule ARN'
-    Value: !GetAtt HourlyWorkerRule.Arn
+    Description: 'Every Day Rule ARN'
+    Value: !GetAtt EveryDayRule.Arn
 
   Rule2Arn:
-    Description: 'Daily Report Rule ARN'
-    Value: !GetAtt DailyReportRule.Arn
+    Description: 'Every One Hour Rule ARN'
+    Value: !GetAtt EveryOneHourRule.Arn
 
   Rule3Arn:
-    Description: 'Data Sync Rule ARN'
-    Value: !GetAtt DataSyncRule.Arn
+    Description: 'Every Five Minute Rule ARN'
+    Value: !GetAtt EveryFiveMinuteRule.Arn
 
   Rule4Arn:
-    Description: 'Patient Update Rule ARN'
-    Value: !GetAtt PatientUpdateRule.Arn
+    Description: 'Every 60 Minute Rule ARN'
+    Value: !GetAtt Every60MinuteRule.Arn
