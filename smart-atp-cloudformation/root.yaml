@@ -94,6 +94,12 @@ Parameters:
     AllowedPattern: '^[a-z0-9.-]+$'
     ConstraintDescription: 'Must be a valid S3 bucket name'
 
+  HostedZoneId:
+    Type: String
+    Description: 'Route53 Hosted Zone ID for the domain (e.g., Z0123456789ABC)'
+    AllowedPattern: '^Z[A-Z0-9]+$'
+    ConstraintDescription: 'Must be a valid Route53 Hosted Zone ID starting with Z'
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -186,9 +192,10 @@ Resources:
   CertificateStack:
     Type: AWS::CloudFormation::Stack
     Properties:
-      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/certificate.yaml'
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/acm-certificate.yaml'
       Parameters:
         DomainName: !Ref DomainName
+        HostedZoneId: !Ref HostedZoneId
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-certificate'
@@ -224,6 +231,7 @@ Resources:
         RdsSecurityGroup: !GetAtt NetworkingStack.Outputs.RdsSecurityGroup
         ParameterGroupName: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
         MasterPassword: !Sub '{{resolve:secretsmanager:${SecretsStack.Outputs.SecretArn}:SecretString:DB_PASSWORD}}'
+        MasterUsername: !Sub '{{resolve:secretsmanager:${SecretsStack.Outputs.SecretArn}:SecretString:DB_USER}}'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-database'
@@ -309,6 +317,7 @@ Resources:
         TaskRoleArn: !GetAtt IAMStack.Outputs.TaskRoleArn
         SecretArn: !GetAtt SecretsStack.Outputs.SecretArn
         SecretName: !GetAtt SecretsStack.Outputs.SecretName
+        DbHost: !GetAtt DatabaseStack.Outputs.RdsEndpoint
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-task-definitions'
