@@ -47,13 +47,13 @@ Resources:
         MaximumPercent: 200
         MinimumHealthyPercent: 100
         DeploymentCircuitBreaker:
-          Enable: true
+          Enable: false
           Rollback: true
       DeploymentController:
         Type: ECS
       NetworkConfiguration:
         AwsvpcConfiguration:
-          AssignPublicIp: DISABLED
+          AssignPublicIp: ENABLED
           Subnets:
             - !Ref PrivateSubnet1
             - !Ref PrivateSubnet2

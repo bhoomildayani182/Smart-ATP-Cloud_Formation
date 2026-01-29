@@ -14,138 +14,138 @@ Resources:
   # ============================================================================
   # Connection (for API authentication)
   # ============================================================================
-  ApiConnection:
+  BasicAuthConnection:
     Type: AWS::Events::Connection
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-connection'
-      Description: 'Connection for Smart ATP API destinations'
-      AuthorizationType: API_KEY
+      Name: !Sub '${ClientName}-BasicAuth-Connection'
+      Description: !Sub 'Basic Auth connection for ${ClientName} API destinations'
+      AuthorizationType: BASIC
       AuthParameters:
-        ApiKeyAuthParameters:
-          ApiKeyName: X-API-Key
-          ApiKeyValue: '{{resolve:secretsmanager:prod/SmartATP/${ClientName}/apikey:SecretString}}'
+        BasicAuthParameters:
+          Username: !Sub '{{resolve:secretsmanager:prod/SmartATP/${ClientName}:SecretString:DB_USER}}'
+          Password: !Sub '{{resolve:secretsmanager:prod/SmartATP/${ClientName}:SecretString:DB_PASSWORD}}'
 
   # ============================================================================
-  # API Destinations (8 destinations)
+  # API Destinations (8 cleanup destinations)
   # ============================================================================
   
-  # 1. Patient Notification Destination
-  PatientNotificationDestination:
+  # 1. Remove Expired Refresh Token
+  RemoveExpiredRefreshTokenDestination:
     Type: AWS::Events::ApiDestination
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-patient-notification'
-      Description: 'Patient notification endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/notifications/patient'
+      Name: !Sub '${ClientName}-RemoveExpiredRefreshToken'
+      Description: 'Remove expired refresh tokens'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/RemoveExpiredRefreshToken'
       InvocationRateLimitPerSecond: 10
 
-  # 2. Report Generation Destination
-  ReportGenerationDestination:
+  # 2. Save Missed Scheduled Tests
+  SaveMissedScheduledTestsDestination:
     Type: AWS::Events::ApiDestination
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-report-generation'
-      Description: 'Report generation endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/reports/generate'
-      InvocationRateLimitPerSecond: 5
-
-  # 3. Data Sync Destination
-  DataSyncDestination:
-    Type: AWS::Events::ApiDestination
-    Properties:
-      Name: !Sub 'smart-atp-${ClientName}-data-sync'
-      Description: 'Data synchronization endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/sync/data'
+      Name: !Sub '${ClientName}-SaveMissedScheduledTests'
+      Description: 'Save missed scheduled tests'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/SaveMissedScheduledTests'
       InvocationRateLimitPerSecond: 10
 
-  # 4. Webhook Destination
-  WebhookDestination:
+  # 3. Remove Expired Hub Tokens
+  RemoveExpiredHubTokensDestination:
     Type: AWS::Events::ApiDestination
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-webhook'
-      Description: 'Generic webhook endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/webhooks/event'
-      InvocationRateLimitPerSecond: 20
-
-  # 5. Third-party Integration Destination
-  ThirdPartyIntegrationDestination:
-    Type: AWS::Events::ApiDestination
-    Properties:
-      Name: !Sub 'smart-atp-${ClientName}-third-party'
-      Description: 'Third-party integration endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/integrations/external'
+      Name: !Sub '${ClientName}-RemoveExpiredHubTokens'
+      Description: 'Remove expired hub tokens'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/RemoveExpiredHubTokens'
       InvocationRateLimitPerSecond: 10
 
-  # 6. Audit Log Destination
-  AuditLogDestination:
+  # 4. Close Inactive Tickets
+  CloseInactiveTicketsDestination:
     Type: AWS::Events::ApiDestination
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-audit-log'
-      Description: 'Audit logging endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/audit/log'
-      InvocationRateLimitPerSecond: 50
-
-  # 7. Analytics Destination
-  AnalyticsDestination:
-    Type: AWS::Events::ApiDestination
-    Properties:
-      Name: !Sub 'smart-atp-${ClientName}-analytics'
-      Description: 'Analytics processing endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/analytics/process'
+      Name: !Sub '${ClientName}-CloseInactiveTickets'
+      Description: 'Close inactive tickets'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/CloseInactiveTickets'
       InvocationRateLimitPerSecond: 10
 
-  # 8. Backup Destination
-  BackupDestination:
+  # 5. Notify Tech Support
+  NotifyTechSupportDestination:
     Type: AWS::Events::ApiDestination
     Properties:
-      Name: !Sub 'smart-atp-${ClientName}-backup'
-      Description: 'Backup trigger endpoint'
-      ConnectionArn: !GetAtt ApiConnection.Arn
-      HttpMethod: POST
-      InvocationEndpoint: !Sub '${ApiEndpoint}/api/backup/trigger'
-      InvocationRateLimitPerSecond: 1
+      Name: !Sub '${ClientName}-NotifyTechSupport'
+      Description: 'Notify tech support'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/NotifyTechSupport'
+      InvocationRateLimitPerSecond: 10
+
+  # 6. Notify Super Admin
+  NotifySuperAdminDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub '${ClientName}-NotifySuperAdmin'
+      Description: 'Notify super admin'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/NotifySuperAdmin'
+      InvocationRateLimitPerSecond: 10
+
+  # 7. Notify Super Admin Unassigned
+  NotifySuperAdminUnassignedDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub '${ClientName}-NotifySuperAdminUnassigned'
+      Description: 'Notify super admin for unassigned items'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/NotifySuperAdminUnassigned'
+      InvocationRateLimitPerSecond: 10
+
+  # 8. Clear Expired MDB Data
+  ClearExpiredMdbDataDestination:
+    Type: AWS::Events::ApiDestination
+    Properties:
+      Name: !Sub '${ClientName}-ClearExpiredMdbData'
+      Description: 'Clear expired MDB data'
+      ConnectionArn: !GetAtt BasicAuthConnection.Arn
+      HttpMethod: GET
+      InvocationEndpoint: !Sub 'https://${ApiEndpoint}/api/Cleanup/ClearExpiredMdbData'
+      InvocationRateLimitPerSecond: 10
 
 Outputs:
   ApiDestination1Arn:
-    Description: 'Patient Notification Destination ARN'
-    Value: !GetAtt PatientNotificationDestination.Arn
+    Description: 'Remove Expired Refresh Token Destination ARN'
+    Value: !GetAtt RemoveExpiredRefreshTokenDestination.Arn
 
   ApiDestination2Arn:
-    Description: 'Report Generation Destination ARN'
-    Value: !GetAtt ReportGenerationDestination.Arn
+    Description: 'Save Missed Scheduled Tests Destination ARN'
+    Value: !GetAtt SaveMissedScheduledTestsDestination.Arn
 
   ApiDestination3Arn:
-    Description: 'Data Sync Destination ARN'
-    Value: !GetAtt DataSyncDestination.Arn
+    Description: 'Remove Expired Hub Tokens Destination ARN'
+    Value: !GetAtt RemoveExpiredHubTokensDestination.Arn
 
   ApiDestination4Arn:
-    Description: 'Webhook Destination ARN'
-    Value: !GetAtt WebhookDestination.Arn
+    Description: 'Close Inactive Tickets Destination ARN'
+    Value: !GetAtt CloseInactiveTicketsDestination.Arn
 
   ApiDestination5Arn:
-    Description: 'Third-party Integration Destination ARN'
-    Value: !GetAtt ThirdPartyIntegrationDestination.Arn
+    Description: 'Notify Tech Support Destination ARN'
+    Value: !GetAtt NotifyTechSupportDestination.Arn
 
   ApiDestination6Arn:
-    Description: 'Audit Log Destination ARN'
-    Value: !GetAtt AuditLogDestination.Arn
+    Description: 'Notify Super Admin Destination ARN'
+    Value: !GetAtt NotifySuperAdminDestination.Arn
 
   ApiDestination7Arn:
-    Description: 'Analytics Destination ARN'
-    Value: !GetAtt AnalyticsDestination.Arn
+    Description: 'Notify Super Admin Unassigned Destination ARN'
+    Value: !GetAtt NotifySuperAdminUnassignedDestination.Arn
 
   ApiDestination8Arn:
-    Description: 'Backup Destination ARN'
-    Value: !GetAtt BackupDestination.Arn
+    Description: 'Clear Expired MDB Data Destination ARN'
+    Value: !GetAtt ClearExpiredMdbDataDestination.Arn
