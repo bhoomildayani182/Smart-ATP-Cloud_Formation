@@ -13,7 +13,7 @@ param(
     [string]$Region = "us-east-1",
 
     [Parameter(Mandatory=$false)]
-    [string]$Profile = "smart",
+    [string]$Profile = "default",
 
     [Parameter(Mandatory=$false)]
     [switch]$Force = $false

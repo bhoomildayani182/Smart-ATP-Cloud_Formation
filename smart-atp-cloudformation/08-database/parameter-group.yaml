@@ -1,6 +1,11 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: 'Smart ATP - RDS Parameter Group'
 
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name for resource naming'
+
 Resources:
   # ============================================================================
   # RDS Parameter Group
@@ -10,14 +15,16 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      DBParameterGroupName: smartatpcustomerparametergroup
-      Description: 'Custom parameter group for Smart ATP with lower_case_table_names'
+      DBParameterGroupName: !Sub 'smart-atp-${ClientName}-parameter-group'
+      Description: !Sub 'Custom parameter group for Smart ATP ${ClientName} with lower_case_table_names'
       Family: mysql8.0
       Parameters:
         lower_case_table_names: '1'
       Tags:
         - Key: Name
-          Value: smartatpcustomerparametergroup
+          Value: !Sub 'smart-atp-${ClientName}-parameter-group'
+        - Key: Client
+          Value: !Ref ClientName
 
 Outputs:
   ParameterGroupName:

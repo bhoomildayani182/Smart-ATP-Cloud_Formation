@@ -209,6 +209,8 @@ Resources:
     Type: AWS::CloudFormation::Stack
     Properties:
       TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-db-parameter-group'

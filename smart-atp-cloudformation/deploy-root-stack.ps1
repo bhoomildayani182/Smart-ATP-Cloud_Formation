@@ -13,7 +13,7 @@ param(
     [string]$Region = "us-east-1",
 
     [Parameter(Mandatory=$false)]
-    [string]$Profile = "smart",
+    [string]$Profile = "default",
 
     [Parameter(Mandatory=$false)]
     [string]$ParameterFile = "",
@@ -27,8 +27,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# AWS Configuration
-if ($Profile) { $env:AWS_PROFILE = $Profile }
+# Clear AWS_PROFILE to use default credentials
+$env:AWS_PROFILE = $null
 
 # Determine parameter file
 if (-not $ParameterFile) {
@@ -80,25 +80,9 @@ $accountId = ($identity | ConvertFrom-Json).Account
 Write-Host "  ✅ AWS credentials valid (Account: $accountId)" -ForegroundColor Green
 
 # ============================================================================
-# Step 2: Upload Templates to S3
+# Step 2: Validate Root Template
 # ============================================================================
-if (-not $SkipTemplateUpload) {
-    Write-Host "`n[2/6] Uploading templates to S3..." -ForegroundColor Cyan
-    
-    & ".\upload-templates-to-s3.ps1" -Region $Region -Profile $Profile
-    
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  ❌ Template upload failed" -ForegroundColor Red
-        exit 1
-    }
-} else {
-    Write-Host "`n[2/6] Skipping template upload (--SkipTemplateUpload)" -ForegroundColor Yellow
-}
-
-# ============================================================================
-# Step 3: Validate Root Template
-# ============================================================================
-Write-Host "`n[3/6] Validating root template..." -ForegroundColor Cyan
+Write-Host "`n[2/5] Validating root template..." -ForegroundColor Cyan
 
 $validation = aws cloudformation validate-template `
     --template-body file://root.yaml `
@@ -112,16 +96,22 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "  ✅ Root template is valid" -ForegroundColor Green
 
 # ============================================================================
-# Step 4: Check if stack exists
+# Step 3: Check if stack exists
 # ============================================================================
-Write-Host "`n[4/6] Checking stack status..." -ForegroundColor Cyan
+Write-Host "`n[3/5] Checking stack status..." -ForegroundColor Cyan
+
+# Temporarily allow errors for this check
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 
 $stackExists = aws cloudformation describe-stacks `
     --stack-name $StackName `
     --region $Region 2>$null
 
+$ErrorActionPreference = $previousErrorAction
+
 $isUpdate = $false
-if ($stackExists) {
+if ($stackExists -and $LASTEXITCODE -eq 0) {
     $stackStatus = ($stackExists | ConvertFrom-Json).Stacks[0].StackStatus
     Write-Host "  Stack exists with status: $stackStatus" -ForegroundColor Yellow
     $isUpdate = $true
@@ -130,9 +120,9 @@ if ($stackExists) {
 }
 
 # ============================================================================
-# Step 5: Confirm Deployment
+# Step 4: Confirm Deployment
 # ============================================================================
-Write-Host "`n[5/6] Deployment confirmation..." -ForegroundColor Cyan
+Write-Host "`n[4/5] Deployment confirmation..." -ForegroundColor Cyan
 
 if ($isUpdate) {
     Write-Host "`n⚠️  WARNING: This will UPDATE the existing stack!" -ForegroundColor Yellow
@@ -152,9 +142,9 @@ if ($confirm -ne "yes") {
 }
 
 # ============================================================================
-# Step 6: Deploy Stack
+# Step 5: Deploy Stack
 # ============================================================================
-Write-Host "`n[6/6] Deploying root stack..." -ForegroundColor Cyan
+Write-Host "`n[5/5] Deploying root stack..." -ForegroundColor Cyan
 Write-Host "This will take 30-45 minutes. Monitoring events...`n" -ForegroundColor Yellow
 
 if ($CreateChangeSet) {
@@ -221,11 +211,11 @@ if ($CreateChangeSet) {
                     $reason = if ($evt.ResourceStatusReason) { " - $($evt.ResourceStatusReason)" } else { "" }
                     
                     $icon = switch -Wildcard ($status) {
-                        "*COMPLETE" { "✅" }
-                        "*IN_PROGRESS" { "⏳" }
-                        "*FAILED" { "❌" }
-                        "*ROLLBACK*" { "🔄" }
-                        default { "ℹ️" }
+                        "*COMPLETE" { "[OK]" }
+                        "*IN_PROGRESS" { "[...]" }
+                        "*FAILED" { "[ERR]" }
+                        "*ROLLBACK*" { "[RB]" }
+                        default { "[i]" }
                     }
                     
                     $color = switch -Wildcard ($status) {

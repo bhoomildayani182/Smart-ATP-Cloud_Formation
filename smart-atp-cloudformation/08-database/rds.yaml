@@ -56,7 +56,7 @@ Parameters:
     Description: 'Master username from Secrets Manager'
 
 Conditions:
-  IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'false']
+  IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'true']
 
 Resources:
   # ============================================================================
