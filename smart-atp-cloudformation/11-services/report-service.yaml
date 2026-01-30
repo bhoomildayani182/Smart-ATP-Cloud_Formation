@@ -30,6 +30,10 @@ Parameters:
     Type: String
     Description: 'Target Group ARN'
 
+  ContainerName:
+    Type: String
+    Description: 'Container Name'
+
 Resources:
   # ============================================================================
   # ECS Service

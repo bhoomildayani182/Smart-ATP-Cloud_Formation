@@ -1,200 +1,234 @@
-# ============================================================================
-# Module 02: ACM Certificate Deployment (Simplified)
-# ============================================================================
-# Assumes Route53 hosted zone already exists
-# Creates ACM certificate and validation CNAME records
-# ============================================================================
+# =============================================================================
+# Module 02: ACM Certificate Deployment (ASCII SAFE)
+# =============================================================================
 
-# Set variables
+$ErrorActionPreference = "Stop"
+
+# Variables
 $CLIENT_NAME = "adaptscaletechnologies"
 $DOMAIN_NAME = "adaptscaletechnologies.com"
 $REGION = "us-east-1"
+$STACK_NAME = "smart-atp-$CLIENT_NAME-certificate"
 
-Write-Host "`n╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║  Module 02: ACM Certificate Deployment                        ║" -ForegroundColor Cyan
-Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host " Module 02: ACM Certificate Deployment" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host " Client : $CLIENT_NAME"
+Write-Host " Domain : $DOMAIN_NAME"
+Write-Host " Region : $REGION"
 
-Write-Host "`nClient: $CLIENT_NAME" -ForegroundColor White
-Write-Host "Domain: $DOMAIN_NAME" -ForegroundColor White
-
-# ============================================================================
+# ---------------------------------------------------------------------
 # Step 1: Get Hosted Zone ID
-# ============================================================================
-Write-Host "`n[1/5] Getting Route53 hosted zone ID..." -ForegroundColor Cyan
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "[1/5] Fetching Route53 Hosted Zone..." -ForegroundColor Yellow
 
 $hostedZoneId = aws route53 list-hosted-zones `
   --query "HostedZones[?Name=='$DOMAIN_NAME.'].Id" `
   --output text 2>$null
 
-  if ([string]::IsNullOrEmpty($hostedZoneId)) {
-    Write-Host "ERROR: Hosted zone not found for $DOMAIN_NAME" -ForegroundColor Red
-    Write-Host "Please create the hosted zone first in Route53" -ForegroundColor Yellow
+if ([string]::IsNullOrEmpty($hostedZoneId)) {
+    Write-Host "ERROR: Hosted zone not found" -ForegroundColor Red
     exit 1
 }
 
-# Remove /hostedzone/ prefix
-$hostedZoneId = $hostedZoneId.Replace('/hostedzone/', '')
+$hostedZoneId = $hostedZoneId.Replace("/hostedzone/", "")
+Write-Host "Hosted Zone ID: $hostedZoneId" -ForegroundColor Green
 
-Write-Host "  ✓ Hosted Zone ID: $hostedZoneId" -ForegroundColor Green
+# ---------------------------------------------------------------------
+# Step 2: DNS Notice
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "[2/5] DNS check skipped" -ForegroundColor Yellow
+Write-Host "Ensure domain nameservers point to Route53."
 
-# ============================================================================
-# Step 2: Check DNS Propagation
-# ============================================================================
-Write-Host "`n[2/5] Checking DNS propagation..." -ForegroundColor Blue
+# ---------------------------------------------------------------------
+# Step 3: Existing Stack Check (SAFE)
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "[3/5] Checking existing stack..." -ForegroundColor Yellow
 
-$maxAttempts = 10
-$attempt = 0
-$propagated = $false
+$stackExists = $false
 
-while ($attempt -lt $maxAttempts -and -not $propagated) {
-    $attempt++
-    Write-Host "  Attempt $attempt/$maxAttempts..." -ForegroundColor Yellow
-    
-    try {
-        # Query NS records for the domain
-        $result = nslookup -type=NS $DOMAIN_NAME 2>&1 | Out-String
-        
-        # Check if any of the Route53 nameservers appear in the result
-        $foundNS = $false
-        foreach ($ns in $nameservers) {
-            if ($result -like "*$ns*") {
-                $foundNS = $true
-                break
-            }
-        }
-        
-        if ($foundNS) {
-            Write-Host "✅ DNS propagation detected!" -ForegroundColor Green
-            $propagated = $true
-        } else {
-            Write-Host "  Nameservers not yet propagated. Waiting 30 seconds..." -ForegroundColor Gray
-            Start-Sleep -Seconds 30
-        }
-    } catch {
-        Write-Host "  DNS query failed. Waiting 30 seconds..." -ForegroundColor Gray
-        Start-Sleep -Seconds 30
-    }
+try {
+    aws cloudformation describe-stacks `
+      --stack-name $STACK_NAME `
+      --region $REGION | Out-Null
+
+    $stackExists = $true
 }
-
-if (-not $propagated) {
-    Write-Host "`n⚠️  DNS propagation not detected after $maxAttempts attempts" -ForegroundColor Yellow
-    Write-Host "Proceeding anyway - certificate may take longer to validate" -ForegroundColor Gray
+catch {
+    $stackExists = $false
 }
-
-# ============================================================================
-# Step 3: Check if Certificate Stack Already Exists
-# ============================================================================
-Write-Host "`n[3/5] Checking existing certificate stack..." -ForegroundColor Cyan
-
-$stackName = "smart-atp-$CLIENT_NAME-certificate"
-$stackExists = aws cloudformation describe-stacks --stack-name $stackName --region $REGION 2>$null
 
 if ($stackExists) {
-    Write-Host "  Stack already exists: $stackName" -ForegroundColor Yellow
-    Write-Host "  Do you want to delete and recreate? (Y/N): " -ForegroundColor Yellow -NoNewline
-    $response = Read-Host
-    
-    if ($response -eq 'Y' -or $response -eq 'y') {
-        Write-Host "  Deleting existing stack..." -ForegroundColor Yellow
-        aws cloudformation delete-stack --stack-name $stackName --region $REGION
-        
-        Write-Host "  Waiting for deletion..." -ForegroundColor Yellow
-        aws cloudformation wait stack-delete-complete --stack-name $stackName --region $REGION
-        
-        Write-Host "  ✓ Stack deleted" -ForegroundColor Green
+    Write-Host "Stack already exists: $STACK_NAME" -ForegroundColor Yellow
+    $choice = Read-Host "Delete and recreate? (Y/N)"
+
+    if ($choice -match '^[Yy]$') {
+        Write-Host "Deleting stack..."
+        aws cloudformation delete-stack --stack-name $STACK_NAME --region $REGION
+        aws cloudformation wait stack-delete-complete --stack-name $STACK_NAME --region $REGION
+        Write-Host "Stack deleted" -ForegroundColor Green
     } else {
-        Write-Host "  Keeping existing stack. Exiting..." -ForegroundColor Yellow
+        Write-Host "Keeping existing stack. Exiting."
         exit 0
     }
+} else {
+    Write-Host "No existing stack found. Continuing..." -ForegroundColor Green
 }
 
-# ============================================================================
-# Step 4: Deploy ACM Certificate (after DNS propagation)
-# ============================================================================
-Write-Host "`n[4/5] Deploying ACM certificate..." -ForegroundColor Blue
-
-Write-Host "`nDeploying ACM Certificate..." -ForegroundColor Cyan
-Write-Host "Make sure DNS nameservers are updated first!" -ForegroundColor Yellow
+# ---------------------------------------------------------------------
+# Step 4: Create Certificate Stack
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "[4/5] Creating ACM certificate stack..." -ForegroundColor Yellow
 
 aws cloudformation create-stack `
-  --stack-name "smart-atp-$CLIENT_NAME-certificate" `
+  --stack-name $STACK_NAME `
   --template-body file://02-dns-acm/acm-certificate.yaml `
-  --parameters ParameterKey=DomainName,ParameterValue=$DOMAIN_NAME ParameterKey=HostedZoneId,ParameterValue=$hostedZoneId `
-  --region $REGION
-  
-Write-Host "`n⏳ Certificate stack created. Monitoring validation..." -ForegroundColor Yellow
-Write-Host "This may take 5-30 minutes. Press Ctrl+C to stop monitoring." -ForegroundColor Gray
-
-# Wait for completion (can take 5-30 minutes)
-Write-Host "Waiting for certificate validation (5-30 minutes)..." -ForegroundColor Yellow
-aws cloudformation wait stack-create-complete `
-  --stack-name "smart-atp-$CLIENT_NAME-certificate" `
+  --parameters `
+    ParameterKey=DomainName,ParameterValue=$DOMAIN_NAME `
+    ParameterKey=HostedZoneId,ParameterValue=$hostedZoneId `
   --region $REGION
 
-Write-Host "ACM Certificate deployed and validated" -ForegroundColor Green
+# Write-Host "Waiting for stack creation (5-30 minutes)..."
+# aws cloudformation wait stack-create-complete `
+#   --stack-name $STACK_NAME `
+#   --region $REGION
 
-# Get certificate ARN
+Write-Host "Certificate stack created" -ForegroundColor Green
+
+# ---------------------------------------------------------------------
+# Step 5: Fetch Certificate ARN
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "[5/5] Fetching certificate ARN..." -ForegroundColor Yellow
+
 $certArn = aws cloudformation describe-stacks `
-  --stack-name $stackName `
+  --stack-name $STACK_NAME `
   --region $REGION `
   --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" `
-  --output text 2>$null
+  --output text
 
 if ([string]::IsNullOrEmpty($certArn)) {
-    Write-Host "  Waiting for certificate resource..." -ForegroundColor Yellow
-    Start-Sleep -Seconds 20
-    
-    $certArn = aws cloudformation describe-stacks `
-      --stack-name $stackName `
-      --region $REGION `
-      --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" `
-      --output text 2>$null
+    Write-Host "ERROR: Certificate ARN not found" -ForegroundColor Red
+    exit 1
 }
 
-Write-Host "  Certificate ARN: $certArn" -ForegroundColor White
+Write-Host "Certificate ARN: $certArn" -ForegroundColor Green
 
-# ============================================================================
-# Step 5: Create ACM Validation CNAME Records (if needed)
-# ============================================================================
-Write-Host "`n[5/5] Checking for pending validation domains..." -ForegroundColor Blue
+# ---------------------------------------------------------------------
+# Validation Check
+# ---------------------------------------------------------------------
+Write-Host ""
+Write-Host "Checking certificate validation status..."
 
-# Get certificate details
-$certJson = aws acm describe-certificate --certificate-arn $certArn --region $REGION --output json
-$certDetails = $certJson | ConvertFrom-Json
+$certDetails = aws acm describe-certificate `
+  --certificate-arn $certArn `
+  --region $REGION `
+  --output json | ConvertFrom-Json
 
-# Get pending validation domains
-$pendingDomains = $certDetails.Certificate.DomainValidationOptions | Where-Object { $_.ValidationStatus -eq 'PENDING_VALIDATION' }
+Write-Host ""
+Write-Host "Sync ACM DNS Validation Records"
+Write-Host "Region : $REGION"
+Write-Host "Domain : $DOMAIN_NAME"
+Write-Host ""
 
-if ($pendingDomains -and $pendingDomains.Count -gt 0) {
-    Write-Host "Found $($pendingDomains.Count) domain(s) requiring manual validation" -ForegroundColor Yellow
-    Write-Host "Creating validation CNAME records in Route53...`n" -ForegroundColor Cyan
-    
-    $cleanZoneId = $hostedZoneId.Split('/')[-1]
-    $successCount = 0
-    $failCount = 0
-    $recordNumber = 1
-    
-    foreach ($domain in $pendingDomains) {
-        $domainName = $domain.DomainName
-        $recordName = $domain.ResourceRecord.Name
-        $recordValue = $domain.ResourceRecord.Value
-        
-        Write-Host "  [$recordNumber/$($pendingDomains.Count)] $domainName" -ForegroundColor White
-        Write-Host "    Creating CNAME: $recordName" -ForegroundColor Gray
-        
-        # Create JSON file for this record
-        $jsonContent = @"
+# --------------------
+# Get Hosted Zone ID
+# --------------------
+Write-Host "Fetching Hosted Zone ID..."
+
+$HOSTED_ZONE_ID = aws route53 list-hosted-zones `
+  --query "HostedZones[?Name=='$DOMAIN_NAME.'].Id" `
+  --output text
+
+if ([string]::IsNullOrEmpty($HOSTED_ZONE_ID)) {
+    Write-Host "ERROR: Hosted zone not found" -ForegroundColor Red
+    exit 1
+}
+
+$HOSTED_ZONE_ID = $HOSTED_ZONE_ID.Replace("/hostedzone/", "")
+Write-Host "Hosted Zone ID: $HOSTED_ZONE_ID" -ForegroundColor Green
+Write-Host ""
+
+# --------------------
+# Find Certificate ARN by Domain
+# --------------------
+Write-Host "Searching ACM certificates..."
+
+$certArns = aws acm list-certificates `
+  --region $REGION `
+  --query "CertificateSummaryList[?DomainName=='$DOMAIN_NAME'].CertificateArn" `
+  --output text
+
+if ([string]::IsNullOrEmpty($certArns)) {
+    Write-Host "ERROR: No certificate found for $DOMAIN_NAME" -ForegroundColor Red
+    exit 1
+}
+
+# If multiple, pick the first
+$CERT_ARN = $certArns.Split()[0]
+
+Write-Host "Using Certificate ARN:"
+Write-Host $CERT_ARN -ForegroundColor Green
+Write-Host ""
+
+# --------------------
+# Fetch Certificate Details
+# --------------------
+Write-Host "Fetching certificate validation details..."
+
+$cert = aws acm describe-certificate `
+  --certificate-arn $CERT_ARN `
+  --region $REGION `
+  --output json | ConvertFrom-Json
+
+$pending = $cert.Certificate.DomainValidationOptions |
+           Where-Object { $_.ValidationStatus -ne "SUCCESS" }
+
+if (-not $pending) {
+    Write-Host "All certificate domains already validated." -ForegroundColor Green
+    exit 0
+}
+
+Write-Host "Found $($pending.Count) domain(s) requiring validation." -ForegroundColor Yellow
+Write-Host ""
+
+# --------------------
+# Create / Update DNS Records
+# --------------------
+$index = 1
+
+foreach ($d in $pending) {
+
+    if (-not $d.ResourceRecord) {
+        Write-Host "Skipping $($d.DomainName) (no DNS record required)"
+        continue
+    }
+
+    $domain = $d.DomainName
+    $name   = $d.ResourceRecord.Name
+    $value  = $d.ResourceRecord.Value
+
+    Write-Host "[$index] Adding validation record for $domain"
+    Write-Host "     Name : $name"
+    Write-Host "     Value: $value"
+
+$json = @"
 {
   "Changes": [
     {
       "Action": "UPSERT",
       "ResourceRecordSet": {
-        "Name": "$recordName",
+        "Name": "$name",
         "Type": "CNAME",
         "TTL": 300,
         "ResourceRecords": [
           {
-            "Value": "$recordValue"
+            "Value": "$value"
           }
         ]
       }
@@ -202,56 +236,20 @@ if ($pendingDomains -and $pendingDomains.Count -gt 0) {
   ]
 }
 "@
-        
-        $tempFile = "validation-record-$recordNumber.json"
-        $jsonContent | Out-File -FilePath $tempFile -Encoding ASCII -NoNewline
-        
-        # Execute the command
-        $result = aws route53 change-resource-record-sets --hosted-zone-id $cleanZoneId --change-batch file://$tempFile 2>&1
-        
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "    SUCCESS" -ForegroundColor Green
-            $successCount++
-        } else {
-            Write-Host "    FAILED: $result" -ForegroundColor Red
-            $failCount++
-        }
-        
-        # Cleanup temp file
-        Remove-Item $tempFile -ErrorAction SilentlyContinue
-        $recordNumber++
-    }
-    
-    Write-Host "`n  Created $successCount/$($pendingDomains.Count) validation records" -ForegroundColor $(if ($successCount -eq $pendingDomains.Count) { 'Green' } else { 'Yellow' })
-    
-    if ($successCount -gt 0) {
-        Write-Host "`n  Validation will complete in 5-30 minutes" -ForegroundColor Yellow
-        Write-Host "  Monitor status with:" -ForegroundColor Cyan
-        Write-Host "    aws acm describe-certificate --certificate-arn $certArn --region $REGION --query `"Certificate.Status`" --output text" -ForegroundColor White
-    }
-} else {
-    Write-Host "All domains validated successfully!" -ForegroundColor Green
+
+    $file = "acm-validation-$index.json"
+    $json | Out-File -Encoding ASCII -NoNewline -FilePath $file
+
+    aws route53 change-resource-record-sets `
+      --hosted-zone-id $HOSTED_ZONE_ID `
+      --change-batch file://$file
+
+    Remove-Item $file -Force
+
+    Write-Host "     Record synced successfully" -ForegroundColor Green
+    Write-Host ""
+    $index++
 }
 
-# ============================================================================
-# Summary
-# ============================================================================
-Write-Host "`n╔════════════════════════════════════════════════════════════════╗" -ForegroundColor Green
-Write-Host "║  Module 02 Deployment Complete!                               ║" -ForegroundColor Green
-Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor Green
-
-Write-Host "`nCertificate Details:" -ForegroundColor Cyan
-Write-Host "  ARN: $certArn" -ForegroundColor White
-Write-Host "  Domain: $DOMAIN_NAME" -ForegroundColor White
-Write-Host "  Hosted Zone: $hostedZoneId" -ForegroundColor White
-
-Write-Host "`nValidation Status:" -ForegroundColor Cyan
-Write-Host "  Check status with:" -ForegroundColor White
-Write-Host "    aws acm describe-certificate --certificate-arn $certArn --region $REGION --query `"Certificate.Status`" --output text" -ForegroundColor Gray
-
-Write-Host "`nNext Steps:" -ForegroundColor Cyan
-Write-Host "  1. Wait for certificate validation (5-30 minutes)" -ForegroundColor White
-Write-Host "  2. Monitor with: .\monitor-certificate.ps1" -ForegroundColor White
-Write-Host "  3. Once ISSUED, deploy Module 03 (ECR)" -ForegroundColor White
-
-Write-Host "`n"
+Write-Host "DNS validation records synced successfully."
+Write-Host "ACM will validate within a few minutes."
