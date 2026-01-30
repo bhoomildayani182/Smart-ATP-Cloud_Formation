@@ -145,7 +145,7 @@ if ($confirm -ne "yes") {
 # Step 5: Deploy Stack
 # ============================================================================
 Write-Host "`n[5/5] Deploying root stack..." -ForegroundColor Cyan
-Write-Host "This will take 30-45 minutes. Monitoring events...`n" -ForegroundColor Yellow
+Write-Host "This will take 30-45 minutes...`n" -ForegroundColor Yellow
 
 if ($CreateChangeSet) {
     # Create change set for review
@@ -161,36 +161,47 @@ if ($CreateChangeSet) {
         --capabilities CAPABILITY_NAMED_IAM `
         --region $Region
     
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "`n❌ Change set creation failed" -ForegroundColor Red
+        exit 1
+    }
+    
     Write-Host "`n✅ Change set created: $changeSetName" -ForegroundColor Green
     Write-Host "`nReview the change set in AWS Console, then execute it:" -ForegroundColor Yellow
     Write-Host "  aws cloudformation execute-change-set --change-set-name $changeSetName --stack-name $StackName --region $Region" -ForegroundColor Gray
     
 } else {
-    # Direct deployment
-    $deployCommand = if ($isUpdate) { "update-stack" } else { "create-stack" }
-    
-    # Start deployment
-    aws cloudformation $deployCommand `
-        --stack-name $StackName `
-        --template-body file://root.yaml `
-        --parameters file://$ParameterFile `
-        --capabilities CAPABILITY_NAMED_IAM `
-        --region $Region
-    
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n❌ Stack deployment command failed" -ForegroundColor Red
-        exit 1
-    }
-    
-    Write-Host "Stack deployment initiated. Monitoring progress...`n" -ForegroundColor Green
-    
-    # Monitor deployment
-    $seenEvents = @{}
-    $completed = $false
+    # Deploy using 'aws cloudformation deploy' command with event monitoring
+    # This command automatically handles create/update and waits for completion
     $startTime = Get-Date
     
+    # Convert parameter file path to use forward slashes for cross-platform compatibility
+    $paramFilePathUnix = $ParameterFile -replace '\\', '/'
+    
+    Write-Host "Starting deployment in background with event monitoring...`n" -ForegroundColor Green
+    
+    # Start deployment in background
+    $deployJob = Start-Job -ScriptBlock {
+        param($stackName, $paramFile, $region)
+        aws cloudformation deploy `
+            --stack-name $stackName `
+            --template-file root.yaml `
+            --parameter-overrides file://$paramFile `
+            --capabilities CAPABILITY_NAMED_IAM `
+            --region $region `
+            --no-fail-on-empty-changeset 2>&1
+    } -ArgumentList $StackName, $paramFilePathUnix, $Region
+    
+    # Wait a moment for deployment to start
+    Start-Sleep -Seconds 3
+    
+    # Monitor deployment events
+    $seenEvents = @{}
+    $completed = $false
+    
     while (-not $completed) {
-        Start-Sleep -Seconds 5
+        # Check if deployment job is still running
+        $jobState = $deployJob.State
         
         # Get stack events
         $events = aws cloudformation describe-stack-events `
@@ -211,11 +222,11 @@ if ($CreateChangeSet) {
                     $reason = if ($evt.ResourceStatusReason) { " - $($evt.ResourceStatusReason)" } else { "" }
                     
                     $icon = switch -Wildcard ($status) {
-                        "*COMPLETE" { "[OK]" }
-                        "*IN_PROGRESS" { "[...]" }
-                        "*FAILED" { "[ERR]" }
-                        "*ROLLBACK*" { "[RB]" }
-                        default { "[i]" }
+                        "*COMPLETE" { "✅" }
+                        "*IN_PROGRESS" { "⏳" }
+                        "*FAILED" { "❌" }
+                        "*ROLLBACK*" { "🔄" }
+                        default { "ℹ️" }
                     }
                     
                     $color = switch -Wildcard ($status) {
@@ -226,7 +237,7 @@ if ($CreateChangeSet) {
                         default { "Gray" }
                     }
                     
-                    Write-Host "[$timestamp] $icon $resource" -ForegroundColor $color
+                    Write-Host "[$timestamp] $icon $status - $resource" -ForegroundColor $color
                     if ($reason) {
                         Write-Host "           $reason" -ForegroundColor Gray
                     }
@@ -234,58 +245,94 @@ if ($CreateChangeSet) {
             }
         }
         
-        # Check stack status
-        $stackInfo = aws cloudformation describe-stacks `
-            --stack-name $StackName `
-            --region $Region 2>$null | ConvertFrom-Json
-        
-        if ($stackInfo) {
-            $currentStatus = $stackInfo.Stacks[0].StackStatus
+        # Check if job completed
+        if ($jobState -eq "Completed" -or $jobState -eq "Failed") {
+            # Get final stack status
+            $stackInfo = aws cloudformation describe-stacks `
+                --stack-name $StackName `
+                --region $Region 2>$null | ConvertFrom-Json
             
-            if ($currentStatus -match "COMPLETE$" -or $currentStatus -match "FAILED$") {
-                $completed = $true
-                $endTime = Get-Date
-                $duration = $endTime - $startTime
+            if ($stackInfo) {
+                $currentStatus = $stackInfo.Stacks[0].StackStatus
                 
-                Write-Host "`n========================================" -ForegroundColor Cyan
-                Write-Host "  Deployment Finished" -ForegroundColor Cyan
-                Write-Host "========================================`n" -ForegroundColor Cyan
-                
-                Write-Host "Final Status: $currentStatus" -ForegroundColor $(if ($currentStatus -match "COMPLETE") { "Green" } else { "Red" })
-                Write-Host "Duration: $($duration.ToString('hh\:mm\:ss'))" -ForegroundColor Gray
-                
-                if ($currentStatus -match "COMPLETE") {
-                    # Display outputs
-                    Write-Host "`n========================================" -ForegroundColor Green
-                    Write-Host "  Stack Outputs" -ForegroundColor Green
-                    Write-Host "========================================`n" -ForegroundColor Green
-                    
-                    $outputs = $stackInfo.Stacks[0].Outputs
-                    foreach ($output in $outputs) {
-                        Write-Host "$($output.OutputKey):" -ForegroundColor Cyan
-                        Write-Host "  $($output.OutputValue)" -ForegroundColor White
-                        if ($output.Description) {
-                            Write-Host "  ($($output.Description))" -ForegroundColor Gray
-                        }
-                        Write-Host ""
-                    }
-                    
-                    Write-Host "`n✅ Deployment completed successfully!" -ForegroundColor Green
-                    
-                    Write-Host "`nNext Steps:" -ForegroundColor Yellow
-                    Write-Host "  1. Push Docker images to ECR" -ForegroundColor White
-                    Write-Host "  2. Update Secrets Manager with application secrets" -ForegroundColor White
-                    Write-Host "  3. Upload frontend to S3" -ForegroundColor White
-                    Write-Host "  4. Configure EventBridge API key" -ForegroundColor White
-                    Write-Host "  5. Verify deployment with health checks" -ForegroundColor White
-                    
-                } else {
-                    Write-Host "`n❌ Deployment failed!" -ForegroundColor Red
-                    Write-Host "Check the events above for error details." -ForegroundColor Yellow
-                    exit 1
+                if ($currentStatus -match "COMPLETE$" -or $currentStatus -match "FAILED$") {
+                    $completed = $true
                 }
             }
         }
+        
+        if (-not $completed) {
+            Start-Sleep -Seconds 5
+        }
+    }
+    
+    # Wait for job to complete and get result
+    $deployResult = Receive-Job -Job $deployJob -Wait
+    $deployExitCode = if ($deployJob.State -eq "Completed") { 0 } else { 1 }
+    Remove-Job -Job $deployJob
+    
+    $endTime = Get-Date
+    $duration = $endTime - $startTime
+    
+    Write-Host "`n========================================" -ForegroundColor Cyan
+    Write-Host "  Deployment Finished" -ForegroundColor Cyan
+    Write-Host "========================================`n" -ForegroundColor Cyan
+    
+    Write-Host "Duration: $($duration.ToString('hh\:mm\:ss'))" -ForegroundColor Gray
+    
+    # Get final stack information
+    $stackInfo = aws cloudformation describe-stacks `
+        --stack-name $StackName `
+        --region $Region 2>$null | ConvertFrom-Json
+    
+    if ($stackInfo) {
+        $currentStatus = $stackInfo.Stacks[0].StackStatus
+        
+        if ($currentStatus -match "COMPLETE") {
+            Write-Host "Final Status: $currentStatus" -ForegroundColor Green
+            
+            # Display outputs
+            Write-Host "`n========================================" -ForegroundColor Green
+            Write-Host "  Stack Outputs" -ForegroundColor Green
+            Write-Host "========================================`n" -ForegroundColor Green
+            
+            $outputs = $stackInfo.Stacks[0].Outputs
+            if ($outputs) {
+                foreach ($output in $outputs) {
+                    Write-Host "$($output.OutputKey):" -ForegroundColor Cyan
+                    Write-Host "  $($output.OutputValue)" -ForegroundColor White
+                    if ($output.Description) {
+                        Write-Host "  ($($output.Description))" -ForegroundColor Gray
+                    }
+                    Write-Host ""
+                }
+            } else {
+                Write-Host "  No outputs defined" -ForegroundColor Gray
+            }
+            
+            Write-Host "`n✅ Deployment completed successfully!" -ForegroundColor Green
+            
+            Write-Host "`nNext Steps:" -ForegroundColor Yellow
+            Write-Host "  1. Push Docker images to ECR" -ForegroundColor White
+            Write-Host "  2. Update Secrets Manager with application secrets" -ForegroundColor White
+            Write-Host "  3. Upload frontend to S3" -ForegroundColor White
+            Write-Host "  4. Configure EventBridge API key" -ForegroundColor White
+            Write-Host "  5. Verify deployment with health checks" -ForegroundColor White
+            
+        } else {
+            Write-Host "Final Status: $currentStatus" -ForegroundColor Red
+            Write-Host "`n❌ Deployment failed!" -ForegroundColor Red
+            Write-Host "Check the events above for error details." -ForegroundColor Yellow
+            Write-Host "`nCloudFormation console:" -ForegroundColor Yellow
+            Write-Host "  https://console.aws.amazon.com/cloudformation/home?region=$Region#/stacks" -ForegroundColor Gray
+            exit 1
+        }
+    } else {
+        Write-Host "`n❌ Deployment failed!" -ForegroundColor Red
+        Write-Host "Could not retrieve stack information." -ForegroundColor Yellow
+        Write-Host "`nCloudFormation console:" -ForegroundColor Yellow
+        Write-Host "  https://console.aws.amazon.com/cloudformation/home?region=$Region#/stacks" -ForegroundColor Gray
+        exit 1
     }
 }
 
