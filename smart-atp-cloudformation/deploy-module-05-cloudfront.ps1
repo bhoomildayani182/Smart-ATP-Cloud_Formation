@@ -127,11 +127,11 @@ if ($LASTEXITCODE -eq 0) {
     & ".\configure-dns-cloudfront.ps1"
     
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "`n✓ DNS configured successfully!" -ForegroundColor Green
+        Write-Host "`nDNS configured successfully!" -ForegroundColor Green
         Write-Host "`nYour site should be accessible at: https://$DOMAIN_NAME" -ForegroundColor Green
         Write-Host "Note: DNS propagation may take 1-5 minutes" -ForegroundColor Yellow
     } else {
-        Write-Host "`n⚠ DNS configuration failed" -ForegroundColor Yellow
+        Write-Host "`nWARNING: DNS configuration failed" -ForegroundColor Yellow
         Write-Host "You can manually run: .\configure-dns-cloudfront.ps1" -ForegroundColor White
     }
     
