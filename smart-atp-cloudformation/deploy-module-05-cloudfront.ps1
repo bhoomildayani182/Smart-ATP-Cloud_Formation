@@ -65,15 +65,38 @@ foreach ($stackName in $failedStacks) {
 Write-Host "  Waiting for cleanup..." -ForegroundColor Yellow
 Start-Sleep -Seconds 20
 
+
 # ============================================================================
-# Step 3: Deploy CloudFront Distribution
+# Step 3: Get Route53 Hosted Zone ID
 # ============================================================================
-Write-Host "`n[3/4] Deploying CloudFront Distribution..." -ForegroundColor Cyan
+Write-Host "`n[3/5] Getting Route53 Hosted Zone ID..." -ForegroundColor Cyan
+
+$HOSTED_ZONE_ID = aws route53 list-hosted-zones `
+  --query "HostedZones[?Name=='$DOMAIN_NAME.'].Id" `
+  --output text 2>$null
+
+if ([string]::IsNullOrEmpty($HOSTED_ZONE_ID)) {
+    Write-Host "ERROR: Hosted zone not found for ${DOMAIN_NAME}" -ForegroundColor Red
+    Write-Host "Please deploy Module 02 first" -ForegroundColor Yellow
+    exit 1
+}
+
+# Remove /hostedzone/ prefix
+$HOSTED_ZONE_ID = $HOSTED_ZONE_ID.Replace('/hostedzone/', '')
+
+Write-Host "SUCCESS: Hosted Zone ID found" -ForegroundColor Green
+Write-Host "  Hosted Zone ID: $HOSTED_ZONE_ID" -ForegroundColor White
+
+# ============================================================================
+# Step 4: Deploy CloudFront Distribution
+# ============================================================================
+Write-Host "`n[4/5] Deploying CloudFront Distribution..." -ForegroundColor Cyan
 
 $stackName = "smart-atp-$CLIENT_NAME-cloudfront"
 
 Write-Host "  Stack Name: $stackName" -ForegroundColor White
 Write-Host "  WARNING: This will take 15-30 minutes" -ForegroundColor Yellow
+Write-Host "  NOTE: DNS A record will be created automatically!" -ForegroundColor Cyan
 
 aws cloudformation create-stack `
   --stack-name $stackName `
@@ -83,6 +106,7 @@ aws cloudformation create-stack `
     ParameterKey=DomainName,ParameterValue=$DOMAIN_NAME `
     ParameterKey=CertificateArn,ParameterValue=$CERT_ARN `
     ParameterKey=CloudFrontFunctionArn,ParameterValue=$FUNCTION_ARN `
+    ParameterKey=HostedZoneId,ParameterValue=$HOSTED_ZONE_ID `
   --region $REGION
 
 if ($LASTEXITCODE -ne 0) {
@@ -92,10 +116,11 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "SUCCESS: Stack creation initiated" -ForegroundColor Green
 
+
 # ============================================================================
-# Step 4: Wait for Deployment
+# Step 5: Wait for Deployment
 # ============================================================================
-Write-Host "`n[4/4] Waiting for deployment..." -ForegroundColor Cyan
+Write-Host "`n[5/5] Waiting for deployment..." -ForegroundColor Cyan
 Write-Host "  Monitoring CloudFormation stack (15-30 minutes)..." -ForegroundColor Yellow
 
 $startTime = Get-Date
@@ -113,6 +138,7 @@ if ($LASTEXITCODE -eq 0) {
     $DIST_ID = aws cloudformation describe-stacks --stack-name $stackName --region $REGION --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text
     $DIST_DOMAIN = aws cloudformation describe-stacks --stack-name $stackName --region $REGION --query "Stacks[0].Outputs[?OutputKey=='DistributionDomainName'].OutputValue" --output text
     $OAC_ID = aws cloudformation describe-stacks --stack-name $stackName --region $REGION --query "Stacks[0].Outputs[?OutputKey=='OriginAccessControlId'].OutputValue" --output text
+    $DNS_RECORD = aws cloudformation describe-stacks --stack-name $stackName --region $REGION --query "Stacks[0].Outputs[?OutputKey=='DnsRecordName'].OutputValue" --output text
     
     Write-Host "`nCloudFront Distribution Details:" -ForegroundColor Cyan
     Write-Host "  Distribution ID: $DIST_ID" -ForegroundColor White
@@ -120,20 +146,10 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "  Custom Domain: https://$DOMAIN_NAME" -ForegroundColor White
     Write-Host "  OAC ID: $OAC_ID" -ForegroundColor White
     
-    Write-Host "`nConfiguring DNS..." -ForegroundColor Cyan
-    Write-Host "  Running DNS configuration script..." -ForegroundColor Yellow
-    
-    # Run DNS configuration script
-    & ".\configure-dns-cloudfront.ps1"
-    
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "`nDNS configured successfully!" -ForegroundColor Green
-        Write-Host "`nYour site should be accessible at: https://$DOMAIN_NAME" -ForegroundColor Green
-        Write-Host "Note: DNS propagation may take 1-5 minutes" -ForegroundColor Yellow
-    } else {
-        Write-Host "`nWARNING: DNS configuration failed" -ForegroundColor Yellow
-        Write-Host "You can manually run: .\configure-dns-cloudfront.ps1" -ForegroundColor White
-    }
+    Write-Host "`nDNS Configuration:" -ForegroundColor Cyan
+    Write-Host "  DNS A Record: $DNS_RECORD (created automatically)" -ForegroundColor Green
+    Write-Host "  Points to: $DIST_DOMAIN" -ForegroundColor White
+    Write-Host "  Hosted Zone ID: $HOSTED_ZONE_ID" -ForegroundColor White
     
     Write-Host "`nNext Steps:" -ForegroundColor Cyan
     Write-Host "  1. Upload frontend files to S3 bucket: $DOMAIN_NAME" -ForegroundColor White
