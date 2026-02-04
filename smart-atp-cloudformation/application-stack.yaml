@@ -1,0 +1,483 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - Application Stack (Phase 2) - Database, ECS, Services, API Gateway, DNS, Pipeline, EventBridge'
+
+################################################################################
+# Parameters
+################################################################################
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name (e.g., ruhof, pctest, staging)'
+    AllowedPattern: '^[a-z0-9-]+$'
+    ConstraintDescription: 'Must contain only lowercase letters, numbers, and hyphens'
+
+  DomainName:
+    Type: String
+    Description: 'Domain name (e.g., ruhof.smartatp.com)'
+    AllowedPattern: '^[a-z0-9.-]+$'
+
+  Environment:
+    Type: String
+    Description: 'Environment type'
+    Default: 'production'
+    AllowedValues:
+      - production
+      - staging
+      - development
+
+  DBInstanceClass:
+    Type: String
+    Description: 'RDS instance class'
+    Default: 'db.t3.micro'
+    AllowedValues:
+      - db.t3.micro
+      - db.t3.micro
+      - db.t3.medium
+      - db.t3.large
+      - db.r5.large
+      - db.r5.xlarge
+
+  DBAllocatedStorage:
+    Type: Number
+    Description: 'RDS allocated storage in GB'
+    Default: 20
+    MinValue: 20
+    MaxValue: 1000
+
+  ContainerCPU:
+    Type: String
+    Description: 'ECS task CPU units'
+    Default: '512'
+    AllowedValues:
+      - '256'
+      - '512'
+      - '1024'
+      - '2048'
+      - '4096'
+
+  ContainerMemory:
+    Type: String
+    Description: 'ECS task memory in MB'
+    Default: '1024'
+    AllowedValues:
+      - '512'
+      - '1024'
+      - '2048'
+      - '4096'
+      - '8192'
+
+  DesiredTaskCount:
+    Type: Number
+    Description: 'Desired number of ECS tasks for API service'
+    Default: 2
+    MinValue: 1
+    MaxValue: 10
+
+  EnableMultiAZ:
+    Type: String
+    Description: 'Enable Multi-AZ for RDS'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  TemplatesBucketName:
+    Type: String
+    Description: 'S3 bucket name containing CloudFormation nested templates'
+    Default: 'smart-atp-cfn-templates'
+    AllowedPattern: '^[a-z0-9.-]+$'
+    ConstraintDescription: 'Must be a valid S3 bucket name'
+
+  InfrastructureStackName:
+    Type: String
+    Description: 'Name of the Infrastructure Stack (Phase 1) to import values from'
+    Default: 'smart-atp-infrastructure'
+
+################################################################################
+# Nested Stacks
+################################################################################
+Resources:
+
+  # ============================================================================
+  # 1. Database Parameter Group
+  # ============================================================================
+  DatabaseParameterGroupStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-db-parameter-group'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 2. Database (depends on Networking, Secrets from Phase 1)
+  # ============================================================================
+  DatabaseStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/rds.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        Environment: !Ref Environment
+        DBInstanceClass: !Ref DBInstanceClass
+        DBAllocatedStorage: !Ref DBAllocatedStorage
+        EnableMultiAZ: !Ref EnableMultiAZ
+        VpcId: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-VpcId'
+        PrivateSubnet1: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
+        PrivateSubnet2: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
+        RdsSecurityGroup: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-RdsSecurityGroup'
+        ParameterGroupName: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
+        MasterPassword: !Sub 
+          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_PASSWORD}}'
+          - SecretArn: !ImportValue 
+              Fn::Sub: '${InfrastructureStackName}-SecretArn'
+        MasterUsername: !Sub 
+          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_USER}}'
+          - SecretArn: !ImportValue 
+              Fn::Sub: '${InfrastructureStackName}-SecretArn'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-database'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - DatabaseParameterGroupStack
+
+  # ============================================================================
+  # 3. ECS Cluster
+  # ============================================================================
+  ECSClusterStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/09-ecs/cluster.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-ecs-cluster'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 4. ECS Task Definitions (depends on ECR, IAM, Secrets, Database from Phase 1)
+  # ============================================================================
+  TaskDefinitionsStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/09-ecs/task-definitions.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ContainerCPU: !Ref ContainerCPU
+        ContainerMemory: !Ref ContainerMemory
+        ApiRepositoryUri: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-ApiRepositoryUri'
+        ReportRepositoryUri: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-ReportRepositoryUri'
+        WorkerRepositoryUri: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-WorkerRepositoryUri'
+        TaskExecutionRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-TaskExecutionRoleArn'
+        TaskRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-TaskRoleArn'
+        SecretArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-SecretArn'
+        SecretName: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-SecretName'
+        DbHost: !GetAtt DatabaseStack.Outputs.RdsEndpoint
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-task-definitions'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - DatabaseStack
+
+  # ============================================================================
+  # 5. ECS Services (depends on Task Definitions, Load Balancers from Phase 1)
+  # ============================================================================
+  ApiServiceStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/api-service.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
+        TaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.ApiTaskDefinitionArn
+        DesiredCount: !Ref DesiredTaskCount
+        PrivateSubnet1: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
+        PrivateSubnet2: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
+        EcsSecurityGroup: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
+        TargetGroupArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-TargetGroupArn'
+        ContainerName: !Sub 'ecs-smart-atp-${ClientName}-container'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-api-service'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ECSClusterStack
+      - TaskDefinitionsStack
+
+  ReportServiceStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/report-service.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
+        TaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.ReportTaskDefinitionArn
+        PrivateSubnet1: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
+        PrivateSubnet2: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
+        EcsSecurityGroup: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
+        TargetGroupArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-ReportTargetGroupArn'
+        ContainerName: !Sub 'ecs-smart-atp-${ClientName}-report-container'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-report-service'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ECSClusterStack
+      - TaskDefinitionsStack
+
+  WorkerServiceStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/11-services/worker-service.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
+        TaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.WorkerTaskDefinitionArn
+        PrivateSubnet1: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
+        PrivateSubnet2: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
+        EcsSecurityGroup: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-worker-service'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ECSClusterStack
+      - TaskDefinitionsStack
+
+  # ============================================================================
+  # 6. API Gateway WebSocket (depends on Services)
+  # ============================================================================
+  ApiGatewayStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/12-apigateway/websocket.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        DomainName: !Ref DomainName
+        ApiServiceUrl: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-AlbDnsName'
+        CertificateArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-CertificateArn'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-apigateway'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ApiServiceStack
+
+  # ============================================================================
+  # 7. Route53 DNS Records - Phase 2 (WebSocket only)
+  # ============================================================================
+  # DNSRecordsPhase2Stack:
+  #   Type: AWS::CloudFormation::Stack
+  #   Properties:
+  #     TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase2.yaml'
+  #     Parameters:
+  #       DomainName: !Ref DomainName
+  #       WebSocketDomainName: !GetAtt ApiGatewayStack.Outputs.WebSocketDomainName
+  #       WebSocketHostedZoneId: !GetAtt ApiGatewayStack.Outputs.WebSocketHostedZoneId
+  #     Tags:
+  #       - Key: Name
+  #         Value: !Sub '${ClientName}-dns-records-phase2'
+  #       - Key: Environment
+  #         Value: !Ref Environment
+  #   DependsOn:
+  #     - ApiGatewayStack
+
+  # ============================================================================
+  # 8. CodePipeline (depends on Services, S3, IAM from Phase 1)
+  # ============================================================================
+  ApiPipelineStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/api-pipeline.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
+        ServiceName: !GetAtt ApiServiceStack.Outputs.ApiServiceName
+        PipelineArtifactsBucketName: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PipelineArtifactsBucketName'
+        CodePipelineRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-CodePipelineRoleArn'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-api-pipeline'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ApiServiceStack
+
+  ReportPipelineStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/report-pipeline.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
+        ServiceName: !GetAtt ReportServiceStack.Outputs.ReportServiceName
+        PipelineArtifactsBucketName: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PipelineArtifactsBucketName'
+        CodePipelineRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-CodePipelineRoleArn'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-report-pipeline'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ReportServiceStack
+
+  WorkerPipelineStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/worker-pipeline.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterName: !GetAtt ECSClusterStack.Outputs.ClusterName
+        ServiceName: !GetAtt WorkerServiceStack.Outputs.WorkerServiceName
+        PipelineArtifactsBucketName: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PipelineArtifactsBucketName'
+        CodePipelineRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-CodePipelineRoleArn'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-worker-pipeline'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - WorkerServiceStack
+
+  # ============================================================================
+  # 9. EventBridge (depends on Services, IAM from Phase 1)
+  # ============================================================================
+  EventBridgeApiDestinationsStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/api-destinations.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ApiEndpoint: !Sub 'https://api.${DomainName}'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-eventbridge-destinations'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ApiServiceStack
+
+  EventBridgeRulesStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/rules.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
+        WorkerTaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.WorkerTaskDefinitionArn
+        ReportTaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.ReportTaskDefinitionArn
+        PrivateSubnet1: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
+        PrivateSubnet2: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
+        EcsSecurityGroup: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
+        EventBridgeRoleArn: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-EventBridgeRoleArn'
+        ApiDestination1Arn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination1Arn
+        ApiDestination2Arn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination2Arn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-eventbridge-rules'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - EventBridgeApiDestinationsStack
+      - WorkerServiceStack
+
+################################################################################
+# Outputs
+################################################################################
+Outputs:
+  # Database
+  DatabaseEndpoint:
+    Description: 'RDS Database Endpoint'
+    Value: !GetAtt DatabaseStack.Outputs.RdsEndpoint
+    Export:
+      Name: !Sub '${AWS::StackName}-DatabaseEndpoint'
+
+  # ECS
+  ClusterName:
+    Description: 'ECS Cluster Name'
+    Value: !GetAtt ECSClusterStack.Outputs.ClusterName
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterName'
+
+  ClusterArn:
+    Description: 'ECS Cluster ARN'
+    Value: !GetAtt ECSClusterStack.Outputs.ClusterArn
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterArn'
+
+  # Services
+  ApiServiceName:
+    Description: 'API Service Name'
+    Value: !GetAtt ApiServiceStack.Outputs.ApiServiceName
+
+  ReportServiceName:
+    Description: 'Report Service Name'
+    Value: !GetAtt ReportServiceStack.Outputs.ReportServiceName
+
+  WorkerServiceName:
+    Description: 'Worker Service Name'
+    Value: !GetAtt WorkerServiceStack.Outputs.WorkerServiceName
+
+  # API Gateway
+  WebSocketUrl:
+    Description: 'WebSocket URL'
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketUrl
+    Export:
+      Name: !Sub '${AWS::StackName}-WebSocketUrl'
+
+  WebSocketApiId:
+    Description: 'WebSocket API ID'
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketApiId
+
+  # User-Facing URLs
+  WebSocketEndpoint:
+    Description: 'WebSocket Endpoint'
+    Value: !Sub 'wss://ws.${DomainName}'
