@@ -20,7 +20,7 @@ Parameters:
 
   HostedZoneId:
     Type: String
-    Description: 'Route53 Hosted Zone ID for the domain'
+    Description: 'Route53 Hosted Zone ID for the domain (dynamically fetched by deployment scripts)'
 
 Resources:
   # Origin Access Control (replaces deprecated OAI)

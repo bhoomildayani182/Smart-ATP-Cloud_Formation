@@ -210,6 +210,7 @@ Resources:
         FrontendBucketDomainName: !GetAtt S3Stack.Outputs.FrontendBucketDomainName
         CertificateArn: !GetAtt CertificateStack.Outputs.CertificateArn
         CloudFrontFunctionArn: !GetAtt CloudFrontFunctionStack.Outputs.CloudFrontFunctionArn
+        HostedZoneId: !Ref HostedZoneId
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-cloudfront'
@@ -223,27 +224,27 @@ Resources:
   # ============================================================================
   # 9. Route53 DNS Records - Phase 1 (depends on CloudFront, ALB, NLB)
   # ============================================================================
-  # DNSRecordsPhase1Stack:
-  #   Type: AWS::CloudFormation::Stack
-  #   Properties:
-  #     TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase1.yaml'
-  #     Parameters:
-  #       DomainName: !Ref DomainName
-  #       CloudFrontDistributionDomainName: !GetAtt CloudFrontStack.Outputs.DistributionDomainName
-  #       CloudFrontHostedZoneId: !GetAtt CloudFrontStack.Outputs.DistributionHostedZoneId
-  #       AlbDnsName: !GetAtt ALBStack.Outputs.AlbDnsName
-  #       AlbHostedZoneId: !GetAtt ALBStack.Outputs.AlbHostedZoneId
-  #       NlbDnsName: !GetAtt NLBStack.Outputs.NlbDnsName
-  #       NlbHostedZoneId: !GetAtt NLBStack.Outputs.NlbHostedZoneId
-  #     Tags:
-  #       - Key: Name
-  #         Value: !Sub '${ClientName}-dns-records-phase1'
-  #       - Key: Environment
-  #         Value: !Ref Environment
-  #   DependsOn:
-  #     - CloudFrontStack
-  #     - ALBStack
-  #     - NLBStack
+  DNSRecordsPhase1Stack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase1.yaml'
+      Parameters:
+        DomainName: !Ref DomainName
+        CloudFrontDistributionDomainName: !GetAtt CloudFrontStack.Outputs.DistributionDomainName
+        CloudFrontHostedZoneId: !GetAtt CloudFrontStack.Outputs.DistributionHostedZoneId
+        AlbDnsName: !GetAtt ALBStack.Outputs.AlbDnsName
+        AlbHostedZoneId: !GetAtt ALBStack.Outputs.AlbHostedZoneId
+        NlbDnsName: !GetAtt NLBStack.Outputs.NlbDnsName
+        NlbHostedZoneId: !GetAtt NLBStack.Outputs.NlbHostedZoneId
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-dns-records-phase1'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - CloudFrontStack
+      - ALBStack
+      - NLBStack
 
 ################################################################################
 # Outputs - Export for Application Stack (Phase 2)
