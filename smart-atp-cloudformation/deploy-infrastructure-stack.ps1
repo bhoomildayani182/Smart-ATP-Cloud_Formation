@@ -179,6 +179,7 @@ if ($CreateChangeSet) {
             --stack-name $stackName `
             --template-file infrastructure-stack.yaml `
             --parameter-overrides file://$paramFile `
+            --s3-bucket smart-atp-cfn-templates `
             --capabilities CAPABILITY_NAMED_IAM `
             --region $region `
             --no-fail-on-empty-changeset 2>&1

@@ -110,16 +110,16 @@ Resources:
   # ============================================================================
   
   # Root domain -> CloudFront (Frontend)
-  RootDomainRecord:
-    Type: AWS::Route53::RecordSet
-    Properties:
-      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
-      Name: !Ref DomainName
-      Type: A
-      AliasTarget:
-        DNSName: !Ref CloudFrontDistributionDomainName
-        HostedZoneId: !Ref CloudFrontHostedZoneId
-        EvaluateTargetHealth: false
+  # RootDomainRecord:
+  #   Type: AWS::Route53::RecordSet
+  #   Properties:
+  #     HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+  #     Name: !Ref DomainName
+  #     Type: A
+  #     AliasTarget:
+  #       DNSName: !Ref CloudFrontDistributionDomainName
+  #       HostedZoneId: !Ref CloudFrontHostedZoneId
+  #       EvaluateTargetHealth: false
 
   # admin.domain -> ALB
   AdminDomainRecord:
