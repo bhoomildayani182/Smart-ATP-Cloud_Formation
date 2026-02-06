@@ -6,12 +6,21 @@ Parameters:
     Type: String
     Description: 'Client name for resource naming'
 
+  ExistingParameterGroupName:
+    Type: String
+    Description: 'Optional: Name of existing parameter group to reuse'
+    Default: ''
+
+Conditions:
+  CreateResource: !Equals [!Ref ExistingParameterGroupName, '']
+
 Resources:
   # ============================================================================
   # RDS Parameter Group
   # ============================================================================
   DBParameterGroup:
     Type: AWS::RDS::DBParameterGroup
+    Condition: CreateResource
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -29,4 +38,4 @@ Resources:
 Outputs:
   ParameterGroupName:
     Description: 'RDS Parameter Group Name'
-    Value: !Ref DBParameterGroup
+    Value: !If [CreateResource, !Ref DBParameterGroup, !Ref ExistingParameterGroupName]

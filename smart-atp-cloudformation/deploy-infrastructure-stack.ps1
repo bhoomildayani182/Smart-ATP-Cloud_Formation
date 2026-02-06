@@ -168,32 +168,66 @@ if ($CreateChangeSet) {
     
 } else {
     $startTime = Get-Date
-    $paramFilePathUnix = $ParameterFile -replace '\\', '/'
+    
+    # Get absolute paths for the background job
+    $currentDir = Get-Location
+    $templatePath = Join-Path $currentDir "infrastructure-stack.yaml"
+    $paramFilePath = Join-Path $currentDir $ParameterFile
+    
+    # Read parameter file and convert to Key=Value format
+    $paramContent = Get-Content $paramFilePath | ConvertFrom-Json
+    $paramOverrides = @()
+    foreach ($param in $paramContent) {
+        $paramOverrides += "$($param.ParameterKey)=$($param.ParameterValue)"
+    }
+    $paramString = $paramOverrides -join " "
     
     Write-Host "Starting deployment in background with event monitoring...`n" -ForegroundColor Green
     
     # Start deployment in background
     $deployJob = Start-Job -ScriptBlock {
-        param($stackName, $paramFile, $region)
+        param($stackName, $templatePath, $paramString, $region, $workingDir)
+        
+        # Set working directory for the job
+        Set-Location $workingDir
+        
+        # Split parameter string back into array for splatting
+        $Params = $paramString -split " "
+        
+        # Use array splatting with @Params
         aws cloudformation deploy `
             --stack-name $stackName `
-            --template-file infrastructure-stack.yaml `
-            --parameter-overrides file://$paramFile `
+            --template-file $templatePath `
+            --parameter-overrides @Params `
             --s3-bucket smart-atp-cfn-templates `
             --capabilities CAPABILITY_NAMED_IAM `
             --region $region `
             --no-fail-on-empty-changeset 2>&1
-    } -ArgumentList $StackName, $paramFilePathUnix, $Region
+    } -ArgumentList $StackName, $templatePath, $paramString, $Region, $currentDir.Path
     
     Start-Sleep -Seconds 3
     
     # Monitor deployment events
     $seenEvents = @{}
     $completed = $false
+    $iterationCount = 0
+    $maxIterationsBeforeStackExists = 12  # 1 minute (12 * 5 seconds)
     
     while (-not $completed) {
         $jobState = $deployJob.State
+        $iterationCount++
         
+        # Check if job failed early (before stack was created)
+        if ($jobState -eq "Failed" -and $iterationCount -le $maxIterationsBeforeStackExists) {
+            Write-Host "`n❌ Deployment job failed before stack creation!" -ForegroundColor Red
+            $jobOutput = Receive-Job -Job $deployJob
+            Write-Host "`nJob output:" -ForegroundColor Yellow
+            Write-Host $jobOutput -ForegroundColor Gray
+            Remove-Job -Job $deployJob
+            exit 1
+        }
+        
+        # Try to get stack events
         $events = aws cloudformation describe-stack-events `
             --stack-name $StackName `
             --region $Region `
@@ -246,6 +280,14 @@ if ($CreateChangeSet) {
                 if ($currentStatus -match "COMPLETE$" -or $currentStatus -match "FAILED$") {
                     $completed = $true
                 }
+            } else {
+                # Job completed but stack doesn't exist - deployment failed
+                Write-Host "`n❌ Deployment job completed but stack was not created!" -ForegroundColor Red
+                $jobOutput = Receive-Job -Job $deployJob
+                Write-Host "`nJob output:" -ForegroundColor Yellow
+                Write-Host $jobOutput -ForegroundColor Gray
+                Remove-Job -Job $deployJob
+                exit 1
             }
         }
         

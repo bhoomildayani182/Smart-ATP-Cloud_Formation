@@ -9,6 +9,9 @@
 
 param(
     [Parameter(Mandatory=$false)]
+    [string]$TemplateFile = "application-stack.yaml",
+
+    [Parameter(Mandatory=$false)]
     [string]$ClientName = "adaptscaletechnologies",
 
     [Parameter(Mandatory=$false)]
@@ -75,12 +78,12 @@ if (-not (Test-Path $ParameterFile)) {
 }
 Write-Host "  ✅ Parameter file found" -ForegroundColor Green
 
-# Check if application-stack.yaml exists
-if (-not (Test-Path "application-stack.yaml")) {
-    Write-Host "  ❌ application-stack.yaml not found" -ForegroundColor Red
+# Check if template file exists
+if (-not (Test-Path $TemplateFile)) {
+    Write-Host "  ❌ Template file not found: $TemplateFile" -ForegroundColor Red
     exit 1
 }
-Write-Host "  ✅ Application template found" -ForegroundColor Green
+Write-Host "  ✅ Template file found: $TemplateFile" -ForegroundColor Green
 
 # Check AWS credentials
 $identity = aws sts get-caller-identity --region $Region 2>&1
@@ -202,12 +205,54 @@ if (-not $SkipValidation) {
 }
 
 # ============================================================================
-# Step 4: Validate Application Template
+# Step 4: Check for Existing Database Resources (to prevent collision errors)
 # ============================================================================
-Write-Host "`n[4/6] Validating application template..." -ForegroundColor Cyan
+Write-Host "`n[4/8] Checking for existing database resources..." -ForegroundColor Cyan
+
+# Read parameter file content first
+$paramContent = Get-Content $ParameterFile | ConvertFrom-Json
+$paramOverrides = @()
+foreach ($param in $paramContent) {
+    $paramOverrides += "$($param.ParameterKey)=$($param.ParameterValue)"
+}
+# Add infrastructure stack name
+$paramOverrides += "InfrastructureStackName=$InfrastructureStackName"
+
+$ParamGroupName = "smart-atp-$ClientName-parameter-group"
+$DBInstanceId = "ecssmartatp${ClientName}prod"
+
+# Check Parameter Group
+$paramGroupResult = aws rds describe-db-parameter-groups --db-parameter-group-name $ParamGroupName --region $Region 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  ✅ Found existing DB Parameter Group: $ParamGroupName" -ForegroundColor Green
+    $paramOverrides += "ExistingParameterGroupName=$ParamGroupName"
+}
+
+# Check RDS Instance
+$dbInstanceResult = aws rds describe-db-instances --db-instance-identifier $DBInstanceId --region $Region 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  ✅ Found existing RDS Instance: $DBInstanceId" -ForegroundColor Green
+    $paramOverrides += "ExistingDBInstanceIdentifier=$DBInstanceId"
+    
+    try {
+        $dbData = $dbInstanceResult | ConvertFrom-Json
+        $dbEndpoint = $dbData.DBInstances[0].Endpoint.Address
+        $paramOverrides += "ExistingRdsEndpoint=$dbEndpoint"
+        Write-Host "     Endpoint: $dbEndpoint" -ForegroundColor Gray
+    } catch {
+        Write-Host "     Warning: Could not retrieve endpoint from existing DB" -ForegroundColor Yellow
+    }
+}
+
+$paramString = $paramOverrides -join " "
+
+# ============================================================================
+# Step 5: Validate Application Template
+# ============================================================================
+Write-Host "`n[5/7] Validating application template..." -ForegroundColor Cyan
 
 $validation = aws cloudformation validate-template `
-    --template-body file://application-stack.yaml `
+    --template-body file://$TemplateFile `
     --region $Region 2>&1
 
 if ($LASTEXITCODE -ne 0) {
@@ -215,12 +260,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host $validation -ForegroundColor Red
     exit 1
 }
-Write-Host "  ✅ Application template is valid" -ForegroundColor Green
+Write-Host "  ✅ Template is valid" -ForegroundColor Green
 
 # ============================================================================
-# Step 5: Check if stack exists
+# Step 7: Check if stack exists
 # ============================================================================
-Write-Host "`n[5/6] Checking stack status..." -ForegroundColor Cyan
+Write-Host "`n[7/8] Checking stack status..." -ForegroundColor Cyan
 
 $previousErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
@@ -232,6 +277,7 @@ $stackExists = aws cloudformation describe-stacks `
 $ErrorActionPreference = $previousErrorAction
 
 $isUpdate = $false
+# ... continue status check logic ...
 if ($stackExists -and $LASTEXITCODE -eq 0) {
     $stackStatus = ($stackExists | ConvertFrom-Json).Stacks[0].StackStatus
     Write-Host "  Stack exists with status: $stackStatus" -ForegroundColor Yellow
@@ -241,9 +287,10 @@ if ($stackExists -and $LASTEXITCODE -eq 0) {
 }
 
 # ============================================================================
-# Step 6: Confirm Deployment
+# Step 7: Deployment confirmation
 # ============================================================================
-Write-Host "`n[6/6] Deployment confirmation..." -ForegroundColor Cyan
+$currentDir = Get-Location
+Write-Host "`n[7/7] Deployment confirmation..." -ForegroundColor Cyan
 
 if ($isUpdate) {
     Write-Host "`n⚠️  WARNING: This will UPDATE the existing application stack!" -ForegroundColor Yellow
@@ -263,29 +310,21 @@ if ($confirm -ne "yes") {
 }
 
 # ============================================================================
-# Step 7: Deploy Stack
+# Step 8: Deploy Stack
 # ============================================================================
-Write-Host "`n[7/7] Deploying application stack...`n" -ForegroundColor Cyan
+Write-Host "`n[8/8] Deploying application stack...`n" -ForegroundColor Cyan
 
 if ($CreateChangeSet) {
+    # Change Set logic using packaged template
     $changeSetName = "changeset-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     
     Write-Host "Creating change set: $changeSetName" -ForegroundColor Cyan
     
-    # Read parameter file and add InfrastructureStackName
-    $paramContent = Get-Content $ParameterFile | ConvertFrom-Json
-    $paramArray = @()
-    foreach ($param in $paramContent) {
-        $paramArray += "$($param.ParameterKey)=$($param.ParameterValue)"
-    }
-    $paramArray += "InfrastructureStackName=$InfrastructureStackName"
-    
     aws cloudformation create-change-set `
         --stack-name $StackName `
         --change-set-name $changeSetName `
-        --template-body file://application-stack.yaml `
-        --parameters file://$ParameterFile `
-        --parameter-overrides InfrastructureStackName=$InfrastructureStackName `
+        --template-body file://$TemplateFile `
+        --parameter-overrides @($paramString -split " ") `
         --capabilities CAPABILITY_NAMED_IAM `
         --region $Region
     
@@ -293,38 +332,54 @@ if ($CreateChangeSet) {
         Write-Host "`n❌ Change set creation failed" -ForegroundColor Red
         exit 1
     }
-    
     Write-Host "`n✅ Change set created: $changeSetName" -ForegroundColor Green
-    Write-Host "`nReview the change set in AWS Console, then execute it:" -ForegroundColor Yellow
-    Write-Host "  aws cloudformation execute-change-set --change-set-name $changeSetName --stack-name $StackName --region $Region" -ForegroundColor Gray
     
 } else {
     $startTime = Get-Date
-    $paramFilePathUnix = $ParameterFile -replace '\\', '/'
-    
+
     Write-Host "Starting deployment in background with event monitoring...`n" -ForegroundColor Green
     
     # Start deployment in background
     $deployJob = Start-Job -ScriptBlock {
-        param($stackName, $paramFile, $infraStackName, $region)
+        param($stackName, $templatePath, $paramArray, $region, $workingDir)
+        
+        Set-Location $workingDir
+        
+        # Use array splatting with @Params
         aws cloudformation deploy `
             --stack-name $stackName `
-            --template-file application-stack.yaml `
-            --parameter-overrides file://$paramFile InfrastructureStackName=$infraStackName `
+            --template-file $templatePath `
+            --parameter-overrides $paramArray `
+            --s3-bucket smart-atp-cfn-templates `
             --capabilities CAPABILITY_NAMED_IAM `
             --region $region `
             --no-fail-on-empty-changeset 2>&1
-    } -ArgumentList $StackName, $paramFilePathUnix, $InfrastructureStackName, $Region
+            
+    } -ArgumentList $StackName, $TemplateFile, ($paramString -split " "), $Region, $currentDir.Path
     
     Start-Sleep -Seconds 3
     
     # Monitor deployment events
     $seenEvents = @{}
     $completed = $false
+    $iterationCount = 0
+    $maxIterationsBeforeStackExists = 12  # 1 minute (12 * 5 seconds)
     
     while (-not $completed) {
         $jobState = $deployJob.State
+        $iterationCount++
         
+        # Check if job failed early (before stack was created)
+        if ($jobState -eq "Failed" -and $iterationCount -le $maxIterationsBeforeStackExists) {
+            Write-Host "`n❌ Deployment job failed before stack creation!" -ForegroundColor Red
+            $jobOutput = Receive-Job -Job $deployJob
+            Write-Host "`nJob output:" -ForegroundColor Yellow
+            Write-Host $jobOutput -ForegroundColor Gray
+            Remove-Job -Job $deployJob
+            exit 1
+        }
+        
+        # Try to get stack events
         $events = aws cloudformation describe-stack-events `
             --stack-name $StackName `
             --region $Region `
@@ -377,6 +432,14 @@ if ($CreateChangeSet) {
                 if ($currentStatus -match "COMPLETE$" -or $currentStatus -match "FAILED$") {
                     $completed = $true
                 }
+            } else {
+                # Job completed but stack doesn't exist - deployment failed
+                Write-Host "`n❌ Deployment job completed but stack was not created!" -ForegroundColor Red
+                $jobOutput = Receive-Job -Job $deployJob
+                Write-Host "`nJob output:" -ForegroundColor Yellow
+                Write-Host $jobOutput -ForegroundColor Gray
+                Remove-Job -Job $deployJob
+                exit 1
             }
         }
         

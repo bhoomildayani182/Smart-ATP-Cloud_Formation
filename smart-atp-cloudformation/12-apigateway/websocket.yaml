@@ -7,9 +7,19 @@ Parameters:
     Description: 'Client name (e.g., adaptscaletechnologies)'
     Default: ''
 
-  Domain:
+  DomainName:
     Type: String
-    Description: 'Domain for API backend (ALB DNS name or custom domain)'
+    Description: 'Root Domain Name'
+    Default: ''
+
+  BackendDomain:
+    Type: String
+    Description: 'Backend Domain for API (ALB DNS)'
+    Default: ''
+
+  CertificateArn:
+    Type: String
+    Description: 'ACM Certificate ARN'
     Default: ''
 
 Resources:
@@ -24,6 +34,24 @@ Resources:
       RouteSelectionExpression: $request.body.action
       Tags:
         Name: !Sub 'smart-atp-${ClientName}-websocket'
+
+  # ============================================================================
+  # Custom Domain
+  # ============================================================================
+  CustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName: !Sub 'ws.${DomainName}'
+      DomainNameConfigurations:
+        - CertificateArn: !Ref CertificateArn
+          EndpointType: REGIONAL
+
+  ApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Properties:
+      ApiId: !Ref WebSocketAPI
+      DomainName: !Ref CustomDomain
+      Stage: !Ref Stage
 
   # ============================================================================
   # Connect Route
@@ -44,7 +72,7 @@ Resources:
     Properties:
       ApiId: !Ref WebSocketAPI
       IntegrationType: HTTP_PROXY
-      IntegrationUri: !Sub 'https://${Domain}/api/AWSWebSocket/Connect'
+      IntegrationUri: !Sub 'https://${BackendDomain}/api/AWSWebSocket/Connect'
       IntegrationMethod: GET
       ConnectionType: INTERNET
       RequestParameters:
@@ -69,7 +97,7 @@ Resources:
     Properties:
       ApiId: !Ref WebSocketAPI
       IntegrationType: HTTP_PROXY
-      IntegrationUri: !Sub 'https://${Domain}/api/AWSWebSocket/Disconnect'
+      IntegrationUri: !Sub 'https://${BackendDomain}/api/AWSWebSocket/Disconnect'
       IntegrationMethod: POST
       ConnectionType: INTERNET
       RequestParameters:
@@ -94,7 +122,7 @@ Resources:
     Properties:
       ApiId: !Ref WebSocketAPI
       IntegrationType: HTTP_PROXY
-      IntegrationUri: !Sub 'https://${Domain}/api/AWSWebSocket/Message'
+      IntegrationUri: !Sub 'https://${BackendDomain}/api/AWSWebSocket/Message'
       IntegrationMethod: POST
       ConnectionType: INTERNET
       RequestParameters:
@@ -119,7 +147,7 @@ Resources:
     Properties:
       ApiId: !Ref WebSocketAPI
       IntegrationType: HTTP_PROXY
-      IntegrationUri: !Sub 'https://${Domain}/api/AWSWebSocket/Default'
+      IntegrationUri: !Sub 'https://${BackendDomain}/api/AWSWebSocket/Default'
       IntegrationMethod: POST
       ConnectionType: INTERNET
       RequestParameters:
@@ -154,7 +182,7 @@ Resources:
 Outputs:
   WSEndpointURL:
     Description: 'WebSocket Endpoint URL'
-    Value: !Sub 'wss://${WebSocketAPI}.execute-api.${AWS::Region}.amazonaws.com/prod'
+    Value: !GetAtt WebSocketAPI.ApiEndpoint
     Export:
       Name: !Sub 'smart-atp-${ClientName}-websocket-url'
 
@@ -169,3 +197,11 @@ Outputs:
     Value: !Ref Stage
     Export:
       Name: !Sub 'smart-atp-${ClientName}-websocket-stage'
+      
+  WebSocketDomainName:
+    Description: 'CloudFront Domain Name for Custom Domain'
+    Value: !GetAtt CustomDomain.RegionalDomainName
+    
+  WebSocketHostedZoneId:
+    Description: 'Hosted Zone ID for Custom Domain'
+    Value: !GetAtt CustomDomain.RegionalHostedZoneId

@@ -55,8 +55,20 @@ Parameters:
     Type: String
     Description: 'Master username from Secrets Manager'
 
+  ExistingDBInstanceIdentifier:
+    Type: String
+    Description: 'Optional: Existing RDS Instance Identifier'
+    Default: ''
+
+  ExistingRdsEndpoint:
+    Type: String
+    Description: 'Optional: Existing RDS Endpoint Address'
+    Default: ''
+
 Conditions:
   IsMultiAZ: !Equals [!Ref EnableMultiAZ, 'true']
+  CreateInstance: !Equals [!Ref ExistingDBInstanceIdentifier, '']
+  CreateSubnetGroup: !Equals [!Ref ExistingDBInstanceIdentifier, ''] # Assume if DB exists, subnet group exists
 
 Resources:
   # ============================================================================
@@ -64,6 +76,7 @@ Resources:
   # ============================================================================
   DBSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
+    Condition: CreateSubnetGroup
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -81,6 +94,7 @@ Resources:
   # ============================================================================
   RDSInstance:
     Type: AWS::RDS::DBInstance
+    Condition: CreateInstance
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -95,7 +109,7 @@ Resources:
       MasterUsername: !Ref MasterUsername
       MasterUserPassword: !Ref MasterPassword
       MultiAZ: !If [IsMultiAZ, true, false]
-      DBSubnetGroupName: !Ref DBSubnetGroup
+      DBSubnetGroupName: !If [CreateSubnetGroup, !Ref DBSubnetGroup, !Sub 'ecs-smart-atp-${ClientName}-db-subnet-group']
       VPCSecurityGroups:
         - !Ref RdsSecurityGroup
       DBParameterGroupName: !Ref ParameterGroupName
@@ -119,11 +133,11 @@ Resources:
 Outputs:
   RdsEndpoint:
     Description: 'RDS Endpoint Address'
-    Value: !GetAtt RDSInstance.Endpoint.Address
+    Value: !If [CreateInstance, !GetAtt RDSInstance.Endpoint.Address, !Ref ExistingRdsEndpoint]
 
   RdsPort:
     Description: 'RDS Port'
-    Value: !GetAtt RDSInstance.Endpoint.Port
+    Value: !If [CreateInstance, !GetAtt RDSInstance.Endpoint.Port, '3306']
 
   DatabaseName:
     Description: 'Database Name'
@@ -131,4 +145,4 @@ Outputs:
 
   DBInstanceIdentifier:
     Description: 'RDS Instance Identifier'
-    Value: !Ref RDSInstance
+    Value: !If [CreateInstance, !Ref RDSInstance, !Ref ExistingDBInstanceIdentifier]

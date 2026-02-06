@@ -93,6 +93,21 @@ Parameters:
     Description: 'Name of the Infrastructure Stack (Phase 1) to import values from'
     Default: 'smart-atp-infrastructure'
 
+  ExistingParameterGroupName:
+    Type: String
+    Description: 'Optional: Name of existing parameter group to reuse'
+    Default: ''
+
+  ExistingDBInstanceIdentifier:
+    Type: String
+    Description: 'Optional: Existing RDS Instance Identifier'
+    Default: ''
+
+  ExistingRdsEndpoint:
+    Type: String
+    Description: 'Optional: Existing RDS Endpoint Address'
+    Default: ''
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -107,6 +122,7 @@ Resources:
       TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
       Parameters:
         ClientName: !Ref ClientName
+        ExistingParameterGroupName: !Ref ExistingParameterGroupName
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-db-parameter-group'
@@ -126,6 +142,8 @@ Resources:
         DBInstanceClass: !Ref DBInstanceClass
         DBAllocatedStorage: !Ref DBAllocatedStorage
         EnableMultiAZ: !Ref EnableMultiAZ
+        ExistingDBInstanceIdentifier: !Ref ExistingDBInstanceIdentifier
+        ExistingRdsEndpoint: !Ref ExistingRdsEndpoint
         VpcId: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-VpcId'
         PrivateSubnet1: !ImportValue 
@@ -211,7 +229,6 @@ Resources:
         ClientName: !Ref ClientName
         ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
         TaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.ApiTaskDefinitionArn
-        DesiredCount: !Ref DesiredTaskCount
         PrivateSubnet1: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
         PrivateSubnet2: !ImportValue 
@@ -220,7 +237,6 @@ Resources:
           Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
         TargetGroupArn: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-TargetGroupArn'
-        ContainerName: !Sub 'ecs-smart-atp-${ClientName}-container'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-api-service'
@@ -289,7 +305,7 @@ Resources:
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
-        ApiServiceUrl: !ImportValue 
+        BackendDomain: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-AlbDnsName'
         CertificateArn: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-CertificateArn'
@@ -304,21 +320,21 @@ Resources:
   # ============================================================================
   # 7. Route53 DNS Records - Phase 2 (WebSocket only)
   # ============================================================================
-  # DNSRecordsPhase2Stack:
-  #   Type: AWS::CloudFormation::Stack
-  #   Properties:
-  #     TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase2.yaml'
-  #     Parameters:
-  #       DomainName: !Ref DomainName
-  #       WebSocketDomainName: !GetAtt ApiGatewayStack.Outputs.WebSocketDomainName
-  #       WebSocketHostedZoneId: !GetAtt ApiGatewayStack.Outputs.WebSocketHostedZoneId
-  #     Tags:
-  #       - Key: Name
-  #         Value: !Sub '${ClientName}-dns-records-phase2'
-  #       - Key: Environment
-  #         Value: !Ref Environment
-  #   DependsOn:
-  #     - ApiGatewayStack
+  DNSRecordsPhase2Stack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase2.yaml'
+      Parameters:
+        DomainName: !Ref DomainName
+        WebSocketDomainName: !GetAtt ApiGatewayStack.Outputs.WebSocketDomainName
+        WebSocketHostedZoneId: !GetAtt ApiGatewayStack.Outputs.WebSocketHostedZoneId
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-dns-records-phase2'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ApiGatewayStack
 
   # ============================================================================
   # 8. CodePipeline (depends on Services, S3, IAM from Phase 1)
@@ -392,7 +408,7 @@ Resources:
       TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/api-destinations.yaml'
       Parameters:
         ClientName: !Ref ClientName
-        ApiEndpoint: !Sub 'https://api.${DomainName}'
+        ApiEndpoint: !Sub 'api.${DomainName}'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-eventbridge-destinations'
@@ -407,19 +423,16 @@ Resources:
       TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/14-eventbridge/rules.yaml'
       Parameters:
         ClientName: !Ref ClientName
-        ClusterArn: !GetAtt ECSClusterStack.Outputs.ClusterArn
-        WorkerTaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.WorkerTaskDefinitionArn
-        ReportTaskDefinitionArn: !GetAtt TaskDefinitionsStack.Outputs.ReportTaskDefinitionArn
-        PrivateSubnet1: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
-        PrivateSubnet2: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
-        EcsSecurityGroup: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-EcsSecurityGroup'
         EventBridgeRoleArn: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-EventBridgeRoleArn'
-        ApiDestination1Arn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination1Arn
-        ApiDestination2Arn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination2Arn
+        RemoveExpiredRefreshTokenArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination1Arn
+        SaveMissedScheduledTestsArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination2Arn
+        RemoveExpiredHubTokensArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination3Arn
+        CloseInactiveTicketsArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination4Arn
+        NotifyTechSupportArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination5Arn
+        NotifySuperAdminArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination6Arn
+        NotifySuperAdminUnassignedArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination7Arn
+        ClearExpiredMdbDataArn: !GetAtt EventBridgeApiDestinationsStack.Outputs.ApiDestination8Arn
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-eventbridge-rules'
@@ -469,13 +482,13 @@ Outputs:
   # API Gateway
   WebSocketUrl:
     Description: 'WebSocket URL'
-    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketUrl
+    Value: !GetAtt ApiGatewayStack.Outputs.WSEndpointURL
     Export:
       Name: !Sub '${AWS::StackName}-WebSocketUrl'
 
   WebSocketApiId:
     Description: 'WebSocket API ID'
-    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketApiId
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketAPIId
 
   # User-Facing URLs
   WebSocketEndpoint:

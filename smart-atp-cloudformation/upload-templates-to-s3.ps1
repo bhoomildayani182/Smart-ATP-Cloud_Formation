@@ -29,11 +29,20 @@ $count = 0
 Get-ChildItem -Recurse -Filter "*.yaml" | Where-Object { 
     $_.FullName -notmatch "\\\.git\\" -and $_.FullName -notmatch "\\node_modules\\" 
 } | ForEach-Object {
-    $path = $_.FullName.Replace((Get-Location).Path + "\", "").Replace("\", "/")
-    Write-Host "  $path" -ForegroundColor Gray
-    aws s3 cp $_.FullName "s3://$BucketName/$path" --quiet
+    # Calculate relative path robustly
+    $rootDir = (Get-Location).Path
+    if ($_.FullName.StartsWith($rootDir)) {
+        $relativePath = $_.FullName.Substring($rootDir.Length).TrimStart('/', '\')
+    } else {
+        $relativePath = $_.Name
+    }
+    
+    # Normalize to forward slashes for S3
+    $s3Key = $relativePath -replace '\\', '/'
+    
+    Write-Host "  $s3Key" -ForegroundColor Gray
+    aws s3 cp $_.FullName "s3://$BucketName/$s3Key" --quiet
     $count++
 }
 
 Write-Host "`n✅ Uploaded $count templates to s3://$BucketName" -ForegroundColor Green
-Write-Host "`nNext: .\deploy-root-stack.ps1 -ClientName 'adaptscaletechnologies'`n" -ForegroundColor Cyan
