@@ -83,8 +83,7 @@ Parameters:
 
   TemplatesBucketName:
     Type: String
-    Description: 'S3 bucket name containing CloudFormation nested templates'
-    Default: 'smart-atp-cfn-templates'
+    Description: 'S3 bucket name containing CloudFormation nested templates (e.g., smart-atp-{clientname}-cfn-templates)'
     AllowedPattern: '^[a-z0-9.-]+$'
     ConstraintDescription: 'Must be a valid S3 bucket name'
 

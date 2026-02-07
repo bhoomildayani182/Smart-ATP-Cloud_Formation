@@ -186,7 +186,7 @@ if ($CreateChangeSet) {
     
     # Start deployment in background
     $deployJob = Start-Job -ScriptBlock {
-        param($stackName, $templatePath, $paramString, $region, $workingDir)
+        param($stackName, $templatePath, $paramString, $region, $workingDir, $s3Bucket)
         
         # Set working directory for the job
         Set-Location $workingDir
@@ -199,11 +199,11 @@ if ($CreateChangeSet) {
             --stack-name $stackName `
             --template-file $templatePath `
             --parameter-overrides @Params `
-            --s3-bucket smart-atp-cfn-templates `
+            --s3-bucket $s3Bucket `
             --capabilities CAPABILITY_NAMED_IAM `
             --region $region `
             --no-fail-on-empty-changeset 2>&1
-    } -ArgumentList $StackName, $templatePath, $paramString, $Region, $currentDir.Path
+    } -ArgumentList $StackName, $templatePath, $paramString, $Region, $currentDir.Path, "smart-atp-$ClientName-cfn-templates"
     
     Start-Sleep -Seconds 3
     
