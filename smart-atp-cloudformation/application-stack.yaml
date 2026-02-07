@@ -442,6 +442,23 @@ Resources:
       - EventBridgeApiDestinationsStack
       - WorkerServiceStack
 
+  # ============================================================================
+  # 10. Pipeline Trigger Automation (ECR -> S3)
+  # ============================================================================
+  ECRTriggerStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/13-pipeline/ecr-trigger-lambda.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        PipelineArtifactsBucketName: !ImportValue 
+          Fn::Sub: '${InfrastructureStackName}-PipelineArtifactsBucketName'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-ecr-trigger'
+        - Key: Environment
+          Value: !Ref Environment
+
 ################################################################################
 # Outputs
 ################################################################################

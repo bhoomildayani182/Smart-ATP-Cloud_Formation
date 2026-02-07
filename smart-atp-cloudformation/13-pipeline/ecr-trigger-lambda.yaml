@@ -1,0 +1,165 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Smart ATP - ECR to S3 Pipeline Trigger'
+
+Parameters:
+  ClientName:
+    Type: String
+    Description: 'Client name'
+
+  PipelineArtifactsBucketName:
+    Type: String
+    Description: 'Pipeline Artifacts S3 Bucket Name'
+
+Resources:
+  # ============================================================================
+  # Lambda Execution Role
+  # ============================================================================
+  TriggerLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'ecs-smart-atp-${ClientName}-trigger-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub 'arn:aws:s3:::${PipelineArtifactsBucketName}/*'
+        - PolicyName: LoggingAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/*'
+
+  # ============================================================================
+  # Trigger Lambda Function
+  # ============================================================================
+  TriggerLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'ecs-smart-atp-${ClientName}-trigger-pipeline'
+      Handler: index.lambda_handler
+      Runtime: python3.9
+      Role: !GetAtt TriggerLambdaRole.Arn
+      Timeout: 30
+      Environment:
+        Variables:
+          ARTIFACT_BUCKET: !Ref PipelineArtifactsBucketName
+      Code:
+        ZipFile: |
+          import json
+          import boto3
+          import os
+          import zipfile
+          import io
+
+          s3 = boto3.client('s3')
+
+          def lambda_handler(event, context):
+              print("Received event: " + json.dumps(event))
+              
+              detail = event['detail']
+              repo_name = detail['repository-name']
+              image_tag = detail.get('image-tag', 'latest')
+              account_id = event['account']
+              region = event['region']
+              bucket = os.environ['ARTIFACT_BUCKET']
+
+              # Construct Image URI
+              image_uri = f"{account_id}.dkr.ecr.{region}.amazonaws.com/{repo_name}:{image_tag}"
+              
+              # Determine Service, Container, and S3 Key
+              if repo_name.endswith('-report'):
+                  container_name = f"{repo_name}-container"
+                  s3_key = "imagedefinitions-report.zip"
+              elif repo_name.endswith('-worker'):
+                  container_name = f"{repo_name}-container"
+                  s3_key = "imagedefinitions-worker.zip"
+              else:
+                  # API (Base name like ecs-smart-atp-client)
+                  container_name = f"{repo_name}-container"
+                  s3_key = "imagedefinitions.zip"
+
+              print(f"Mapping: Repo={repo_name} -> Container={container_name} -> Key={s3_key}")
+
+              # Create imagedefinitions.json content
+              definitions = [
+                  {
+                      "name": container_name,
+                      "imageUri": image_uri
+                  }
+              ]
+              json_content = json.dumps(definitions)
+              
+              # Create Zip in memory
+              zip_buffer = io.BytesIO()
+              with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+                  zip_file.writestr('imagedefinitions.json', json_content)
+              
+              zip_buffer.seek(0)
+              
+              # Upload to S3
+              try:
+                  s3.put_object(
+                      Bucket=bucket,
+                      Key=s3_key,
+                      Body=zip_buffer,
+                      ContentType='application/zip'
+                  )
+                  print(f"Successfully uploaded {s3_key} to {bucket}")
+              except Exception as e:
+                  print(f"Error uploading to S3: {str(e)}")
+                  raise e
+
+              return {
+                  'statusCode': 200,
+                  'body': json.dumps(f"Triggered pipeline for {container_name}")
+              }
+
+  # ============================================================================
+  # EventBridge Rule
+  # ============================================================================
+  ECRPushRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub 'ecs-smart-atp-${ClientName}-ecr-push-rule'
+      Description: 'Trigger Pipeline on ECR Push'
+      EventPattern:
+        source:
+          - aws.ecr
+        detail-type:
+          - ECR Image Action
+        detail:
+          action-type:
+            - PUSH
+          result:
+            - SUCCESS
+          repository-name:
+            - !Sub 'ecs-smart-atp-${ClientName}'
+            - !Sub 'ecs-smart-atp-${ClientName}-report'
+            - !Sub 'ecs-smart-atp-${ClientName}-worker'
+      Targets:
+        - Arn: !GetAtt TriggerLambda.Arn
+          Id: 'TriggerLambdaTarget'
+
+  PermissionForEventsToInvokeLambda:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref TriggerLambda
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ECRPushRule.Arn
