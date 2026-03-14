@@ -43,12 +43,6 @@ Parameters:
     AllowedPattern: '^Z[A-Z0-9]+$'
     ConstraintDescription: 'Must be a valid Route53 Hosted Zone ID starting with Z'
 
-  CloudFrontCertificateArn:
-    Type: String
-    Description: 'ACM Certificate ARN in us-east-1 for CloudFront (required by AWS - must always be us-east-1)'
-    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]+:certificate/.+$'
-    ConstraintDescription: 'Must be a valid ACM certificate ARN in us-east-1'
-
 ################################################################################
 # Nested Stacks
 ################################################################################
