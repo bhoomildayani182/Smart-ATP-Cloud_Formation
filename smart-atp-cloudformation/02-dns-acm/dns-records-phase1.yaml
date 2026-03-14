@@ -6,6 +6,12 @@ Parameters:
     Type: String
     Description: 'Domain name'
 
+  HostedZoneId:
+    Type: String
+    Description: 'Route53 Hosted Zone ID for the domain'
+    AllowedPattern: '^Z[A-Z0-9]+$'
+    ConstraintDescription: 'Must be a valid Route53 Hosted Zone ID starting with Z'
+
   CloudFrontDistributionDomainName:
     Type: String
     Description: 'CloudFront distribution domain name'
@@ -32,88 +38,14 @@ Parameters:
 
 Resources:
   # ============================================================================
-  # Get Hosted Zone
-  # ============================================================================
-  HostedZoneLookup:
-    Type: Custom::HostedZoneLookup
-    Properties:
-      ServiceToken: !GetAtt HostedZoneLookupFunction.Arn
-      DomainName: !Ref DomainName
-
-  HostedZoneLookupFunction:
-    Type: AWS::Lambda::Function
-    Properties:
-      Runtime: python3.11
-      Handler: index.handler
-      Role: !GetAtt HostedZoneLookupRole.Arn
-      Timeout: 30
-      Code:
-        ZipFile: |
-          import boto3
-          import cfnresponse
-          
-          def handler(event, context):
-              try:
-                  if event['RequestType'] == 'Delete':
-                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {})
-                      return
-                  
-                  domain_name = event['ResourceProperties']['DomainName']
-                  route53 = boto3.client('route53')
-                  
-                  # List all hosted zones
-                  response = route53.list_hosted_zones()
-                  
-                  # Find the hosted zone for the domain
-                  hosted_zone_id = None
-                  for zone in response['HostedZones']:
-                      if zone['Name'].rstrip('.') == domain_name.rstrip('.'):
-                          hosted_zone_id = zone['Id'].split('/')[-1]
-                          break
-                  
-                  if not hosted_zone_id:
-                      cfnresponse.send(event, context, cfnresponse.FAILED, 
-                                     {'Error': f'Hosted zone for {domain_name} not found'})
-                      return
-                  
-                  cfnresponse.send(event, context, cfnresponse.SUCCESS, 
-                                 {'HostedZoneId': hosted_zone_id})
-              except Exception as e:
-                  cfnresponse.send(event, context, cfnresponse.FAILED, 
-                                 {'Error': str(e)})
-
-  HostedZoneLookupRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-      Policies:
-        - PolicyName: Route53Access
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - route53:ListHostedZones
-                  - route53:GetHostedZone
-                Resource: '*'
-
-  # ============================================================================
   # DNS Records - Infrastructure Only
   # ============================================================================
-  
+
   # Root domain -> CloudFront (Frontend)
   # RootDomainRecord:
   #   Type: AWS::Route53::RecordSet
   #   Properties:
-  #     HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+  #     HostedZoneId: !Ref HostedZoneId
   #     Name: !Ref DomainName
   #     Type: A
   #     AliasTarget:
@@ -125,7 +57,7 @@ Resources:
   AdminDomainRecord:
     Type: AWS::Route53::RecordSet
     Properties:
-      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      HostedZoneId: !Ref HostedZoneId
       Name: !Sub 'admin.${DomainName}'
       Type: A
       AliasTarget:
@@ -137,7 +69,7 @@ Resources:
   ApiDomainRecord:
     Type: AWS::Route53::RecordSet
     Properties:
-      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      HostedZoneId: !Ref HostedZoneId
       Name: !Sub 'api.${DomainName}'
       Type: A
       AliasTarget:
@@ -149,7 +81,7 @@ Resources:
   ReportDomainRecord:
     Type: AWS::Route53::RecordSet
     Properties:
-      HostedZoneId: !GetAtt HostedZoneLookup.HostedZoneId
+      HostedZoneId: !Ref HostedZoneId
       Name: !Sub 'report.${DomainName}'
       Type: A
       AliasTarget:
@@ -160,6 +92,6 @@ Resources:
 Outputs:
   HostedZoneId:
     Description: 'Route53 Hosted Zone ID'
-    Value: !GetAtt HostedZoneLookup.HostedZoneId
+    Value: !Ref HostedZoneId
     Export:
       Name: !Sub '${AWS::StackName}-HostedZoneId'
