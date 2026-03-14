@@ -205,7 +205,7 @@ Resources:
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
-        CertificateArn: !Ref CloudFrontCertificateArn
+        CertificateArn: !GetAtt CertificateStack.Outputs.CertificateArn
         BucketRegion: !Ref AWS::Region
         CloudFrontFunctionArn: !GetAtt CloudFrontFunctionStack.Outputs.CloudFrontFunctionArn
         HostedZoneId: !Ref HostedZoneId
