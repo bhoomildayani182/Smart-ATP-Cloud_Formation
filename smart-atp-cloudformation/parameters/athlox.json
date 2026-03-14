@@ -1,0 +1,50 @@
+[
+  {
+    "ParameterKey": "ClientName",
+    "ParameterValue": "athlox"
+  },
+  {
+    "ParameterKey": "DomainName",
+    "ParameterValue": "athlox.in"
+  },
+  {
+    "ParameterKey": "HostedZoneId",
+    "ParameterValue": "Z03443593ED9CL1F9BRSJ"
+  },
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "production"
+  },
+  {
+    "ParameterKey": "VpcCIDR",
+    "ParameterValue": "10.0.0.0/16"
+  },
+  {
+    "ParameterKey": "DBInstanceClass",
+    "ParameterValue": "db.t3.micro"
+  },
+  {
+    "ParameterKey": "DBAllocatedStorage",
+    "ParameterValue": "20"
+  },
+  {
+    "ParameterKey": "ContainerCPU",
+    "ParameterValue": "512"
+  },
+  {
+    "ParameterKey": "ContainerMemory",
+    "ParameterValue": "1024"
+  },
+  {
+    "ParameterKey": "DesiredTaskCount",
+    "ParameterValue": "2"
+  },
+  {
+    "ParameterKey": "EnableMultiAZ",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "TemplatesBucketName",
+    "ParameterValue": "smart-atp-athlox-cfn-templates"
+  }
+]

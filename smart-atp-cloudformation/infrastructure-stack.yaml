@@ -43,6 +43,15 @@ Parameters:
     AllowedPattern: '^Z[A-Z0-9]+$'
     ConstraintDescription: 'Must be a valid Route53 Hosted Zone ID starting with Z'
 
+  # AWS requires CloudFront certificates to always be in us-east-1 regardless of
+  # which region the rest of the infrastructure is deployed in.
+  # This is auto-resolved by the deploy script from ACM us-east-1.
+  CloudFrontCertificateArn:
+    Type: String
+    Description: 'ACM Certificate ARN for CloudFront - must be in us-east-1 (AWS global requirement)'
+    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$'
+    ConstraintDescription: 'Must be an ACM certificate ARN in us-east-1 region'
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -205,7 +214,7 @@ Resources:
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
-        CertificateArn: !GetAtt CertificateStack.Outputs.CertificateArn
+        CertificateArn: !Ref CloudFrontCertificateArn
         BucketRegion: !Ref AWS::Region
         CloudFrontFunctionArn: !GetAtt CloudFrontFunctionStack.Outputs.CloudFrontFunctionArn
         HostedZoneId: !Ref HostedZoneId
