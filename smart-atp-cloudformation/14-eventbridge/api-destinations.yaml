@@ -22,8 +22,8 @@ Resources:
       AuthorizationType: BASIC
       AuthParameters:
         BasicAuthParameters:
-          Username: !Sub '{{resolve:secretsmanager:prod/SmartATP/${ClientName}:SecretString:DB_USER}}'
-          Password: !Sub '{{resolve:secretsmanager:prod/SmartATP/${ClientName}:SecretString:DB_PASSWORD}}'
+          Username: 'zrdUMvZHtDKs'
+          Password: '*Hx&*h3@*SPIy5&43yqZVk9W0QzmNwfp'
 
   # ============================================================================
   # API Destinations (8 cleanup destinations)
