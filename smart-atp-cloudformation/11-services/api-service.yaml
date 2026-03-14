@@ -40,7 +40,7 @@ Resources:
       ServiceName: !Sub 'ecs-smart-atp-${ClientName}-service'
       Cluster: !Ref ClusterArn
       TaskDefinition: !Ref TaskDefinitionArn
-      DesiredCount: 2
+      DesiredCount: 1
       LaunchType: FARGATE
       PlatformVersion: LATEST
       DeploymentConfiguration:

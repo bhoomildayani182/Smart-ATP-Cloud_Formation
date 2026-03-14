@@ -92,19 +92,19 @@ Resources:
           Environment:
             - Name: SECRET_MANAGER_NAME
               Value: !Ref SecretName
-            - Name: AWS_REGION
-              Value: !Ref AWS::Region
-            - Name: NODE_ENV
-              Value: production
-            - Name: DB_HOST
-              Value: !Ref DbHost
-          Secrets:
-            - Name: DB_USER
-              ValueFrom: !Sub '${SecretArn}:DB_USER::'
-            - Name: DB_PASSWORD
-              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
-            - Name: DB_NAME
-              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+            # - Name: AWS_REGION
+            #   Value: !Ref AWS::Region
+            # - Name: NODE_ENV
+            #   Value: production
+            # - Name: DB_HOST
+            #   Value: !Ref DbHost
+          # Secrets:
+          #   - Name: DB_USER
+          #     ValueFrom: !Sub '${SecretArn}:DB_USER::'
+          #   - Name: DB_PASSWORD
+          #     ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+          #   - Name: DB_NAME
+          #     ValueFrom: !Sub '${SecretArn}:DB_NAME::'
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -139,19 +139,19 @@ Resources:
           Environment:
             - Name: SECRET_MANAGER_NAME
               Value: !Ref SecretName
-            - Name: AWS_REGION
-              Value: !Ref AWS::Region
-            - Name: NODE_ENV
-              Value: production
-            - Name: DB_HOST
-              Value: !Ref DbHost
-          Secrets:
-            - Name: DB_USER
-              ValueFrom: !Sub '${SecretArn}:DB_USER::'
-            - Name: DB_PASSWORD
-              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
-            - Name: DB_NAME
-              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+            # - Name: AWS_REGION
+            #   Value: !Ref AWS::Region
+            # - Name: NODE_ENV
+            #   Value: production
+            # - Name: DB_HOST
+            #   Value: !Ref DbHost
+          # Secrets:
+          #   - Name: DB_USER
+          #     ValueFrom: !Sub '${SecretArn}:DB_USER::'
+          #   - Name: DB_PASSWORD
+          #     ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+          #   - Name: DB_NAME
+          #     ValueFrom: !Sub '${SecretArn}:DB_NAME::'
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -183,19 +183,19 @@ Resources:
           Environment:
             - Name: SECRET_MANAGER_NAME
               Value: !Ref SecretName
-            - Name: AWS_REGION
-              Value: !Ref AWS::Region
-            - Name: NODE_ENV
-              Value: production
-            - Name: DB_HOST
-              Value: !Ref DbHost
-          Secrets:
-            - Name: DB_USER
-              ValueFrom: !Sub '${SecretArn}:DB_USER::'
-            - Name: DB_PASSWORD
-              ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
-            - Name: DB_NAME
-              ValueFrom: !Sub '${SecretArn}:DB_NAME::'
+          #   - Name: AWS_REGION
+          #     Value: !Ref AWS::Region
+          #   - Name: NODE_ENV
+          #     Value: production
+          #   - Name: DB_HOST
+          #     Value: !Ref DbHost
+          # Secrets:
+          #   - Name: DB_USER
+          #     ValueFrom: !Sub '${SecretArn}:DB_USER::'
+          #   - Name: DB_PASSWORD
+          #     ValueFrom: !Sub '${SecretArn}:DB_PASSWORD::'
+          #   - Name: DB_NAME
+          #     ValueFrom: !Sub '${SecretArn}:DB_NAME::'
           LogConfiguration:
             LogDriver: awslogs
             Options:
