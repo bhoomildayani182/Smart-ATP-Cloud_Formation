@@ -307,7 +307,7 @@ Resources:
         BackendDomain: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-AlbDnsName'
         CertificateArn: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-CertificateArn'
+          Fn::Sub: '${InfrastructureStackName}-RegionalCertificateArn'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-apigateway'
