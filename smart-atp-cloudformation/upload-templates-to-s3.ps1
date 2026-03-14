@@ -5,8 +5,8 @@ param(
     [Parameter(Mandatory=$true)]
     [string]$ClientName,
     
-    [Parameter(Mandatory=$false)]
-    [string]$Region = "us-east-1"
+    [Parameter(Mandatory=$true)]
+    [string]$Region
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,6 +14,10 @@ $ErrorActionPreference = "Stop"
 # Normalize ClientName
 $ClientName = $ClientName.Trim().ToLower()
 Write-Host "ClientName: $ClientName" -ForegroundColor Green
+
+# Normalize Region
+$Region = $Region.Trim().ToLower()
+Write-Host "Region: $Region" -ForegroundColor Green
 
 # Validate ClientName
 if ($ClientName -notmatch '^[a-z0-9-]+$') {

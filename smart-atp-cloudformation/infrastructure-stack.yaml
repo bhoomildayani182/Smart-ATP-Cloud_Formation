@@ -52,6 +52,12 @@ Parameters:
     AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$'
     ConstraintDescription: 'Must be an ACM certificate ARN in us-east-1 region'
 
+  RegionalCertificateArn:
+    Type: String
+    Description: 'ACM Certificate ARN for ALB - MUST be in the same region as the stack'
+    AllowedPattern: '^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/.+$'
+    ConstraintDescription: 'Must be a valid ACM certificate ARN in the deployment region'
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -139,23 +145,15 @@ Resources:
           Value: !Ref Environment
 
   # ============================================================================
-  # 6. ACM Certificate (depends on Route53)
+  # NOTE: ACM Certificates are deployed as pre-deployment steps by
+  # deploy-infrastructure-stack.ps1 (before this stack is created):
+  #   - smart-atp-{clientname}-cert-us-east-1  → CloudFrontCertificateArn (us-east-1)
+  #   - smart-atp-{clientname}-cert-{region}   → RegionalCertificateArn  (ALB region)
+  # Their ARNs are injected automatically as parameter overrides.
   # ============================================================================
-  CertificateStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/acm-certificate.yaml'
-      Parameters:
-        DomainName: !Ref DomainName
-        HostedZoneId: !Ref HostedZoneId
-      Tags:
-        - Key: Name
-          Value: !Sub '${ClientName}-certificate'
-        - Key: Environment
-          Value: !Ref Environment
 
   # ============================================================================
-  # 7. Load Balancers (depends on Networking, Certificate)
+  # 6. Load Balancers (depends on Networking)
   # ============================================================================
   ALBStack:
     Type: AWS::CloudFormation::Stack
@@ -167,7 +165,7 @@ Resources:
         PublicSubnet1: !GetAtt NetworkingStack.Outputs.PublicSubnet1
         PublicSubnet2: !GetAtt NetworkingStack.Outputs.PublicSubnet2
         AlbSecurityGroup: !GetAtt NetworkingStack.Outputs.AlbSecurityGroup
-        CertificateArn: !GetAtt CertificateStack.Outputs.CertificateArn
+        CertificateArn: !Ref RegionalCertificateArn
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-alb'
@@ -175,7 +173,6 @@ Resources:
           Value: !Ref Environment
     DependsOn:
       - NetworkingStack
-      - CertificateStack
 
   NLBStack:
     Type: AWS::CloudFormation::Stack
@@ -195,7 +192,7 @@ Resources:
       - NetworkingStack
 
   # ============================================================================
-  # 8. CloudFront (depends on S3, Certificate)
+  # 7. CloudFront (depends on S3)
   # ============================================================================
   CloudFrontFunctionStack:
     Type: AWS::CloudFormation::Stack
@@ -225,7 +222,6 @@ Resources:
           Value: !Ref Environment
     DependsOn:
       - S3Stack
-      - CertificateStack
       - CloudFrontFunctionStack
 
   # ============================================================================
@@ -383,11 +379,17 @@ Outputs:
       Name: !Sub '${AWS::StackName}-SecretName'
 
   # Certificate Exports
-  CertificateArn:
-    Description: 'ACM Certificate ARN'
-    Value: !GetAtt CertificateStack.Outputs.CertificateArn
+  CloudFrontCertificateArn:
+    Description: 'CloudFront ACM Certificate ARN (us-east-1)'
+    Value: !Ref CloudFrontCertificateArn
     Export:
-      Name: !Sub '${AWS::StackName}-CertificateArn'
+      Name: !Sub '${AWS::StackName}-CloudFrontCertificateArn'
+
+  RegionalCertificateArn:
+    Description: 'Regional ACM Certificate ARN (same region as stack, used by ALB)'
+    Value: !Ref RegionalCertificateArn
+    Export:
+      Name: !Sub '${AWS::StackName}-RegionalCertificateArn'
 
   # Load Balancer Exports
   AlbArn:

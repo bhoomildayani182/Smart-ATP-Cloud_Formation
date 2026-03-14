@@ -50,7 +50,7 @@ Write-Host "  Parameter File: $ParameterFile" -ForegroundColor Gray
 # ============================================================================
 # Step 1: Validate Prerequisites
 # ============================================================================
-Write-Host "`n[1/5] Validating prerequisites..." -ForegroundColor Cyan
+Write-Host "`n[1/7] Validating prerequisites..." -ForegroundColor Cyan
 
 # Check if parameter file exists
 if (-not (Test-Path $ParameterFile)) {
@@ -81,7 +81,7 @@ Write-Host "  ✅ AWS credentials valid (Account: $accountId)" -ForegroundColor 
 # ============================================================================
 # Step 2: Validate Infrastructure Template
 # ============================================================================
-Write-Host "`n[2/5] Validating infrastructure template..." -ForegroundColor Cyan
+Write-Host "`n[2/7] Validating infrastructure template..." -ForegroundColor Cyan
 
 $validation = aws cloudformation validate-template `
     --template-body file://infrastructure-stack.yaml `
@@ -95,9 +95,93 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "  ✅ Infrastructure template is valid" -ForegroundColor Green
 
 # ============================================================================
+# Step 3: Deploy ACM Certificate in us-east-1 (for CloudFront)
+# ============================================================================
+Write-Host "`n[3/7] Deploying ACM certificate in us-east-1 (for CloudFront)..." -ForegroundColor Cyan
+
+$certStackUsEast1 = "smart-atp-$ClientName-cert-us-east-1"
+$certTemplatePath = Join-Path (Get-Location) "02-dns-acm/acm-certificate.yaml"
+
+# Read DomainName and HostedZoneId from parameter file for cert stack
+$paramContentForCert = Get-Content "parameters\$ClientName.json" | ConvertFrom-Json
+$domainName  = ($paramContentForCert | Where-Object { $_.ParameterKey -eq "DomainName" }).ParameterValue
+$hostedZoneId = ($paramContentForCert | Where-Object { $_.ParameterKey -eq "HostedZoneId" }).ParameterValue
+
+if (-not $domainName -or -not $hostedZoneId) {
+    Write-Host "  ❌ DomainName or HostedZoneId not found in parameter file" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "  Stack : $certStackUsEast1" -ForegroundColor Gray
+Write-Host "  Domain: $domainName" -ForegroundColor Gray
+
+aws cloudformation deploy `
+    --stack-name $certStackUsEast1 `
+    --template-file $certTemplatePath `
+    --parameter-overrides "DomainName=$domainName" "HostedZoneId=$hostedZoneId" `
+    --region us-east-1 `
+    --no-fail-on-empty-changeset
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  ❌ Failed to deploy ACM certificate in us-east-1" -ForegroundColor Red
+    exit 1
+}
+
+# Get the CloudFront cert ARN from stack output
+$cfCertStackInfo = aws cloudformation describe-stacks `
+    --stack-name $certStackUsEast1 `
+    --region us-east-1 2>$null | ConvertFrom-Json
+
+$cloudFrontCertArn = ($cfCertStackInfo.Stacks[0].Outputs | Where-Object { $_.OutputKey -eq "CertificateArn" }).OutputValue
+if (-not $cloudFrontCertArn) {
+    Write-Host "  ❌ Could not retrieve CertificateArn from stack: $certStackUsEast1" -ForegroundColor Red
+    exit 1
+}
+Write-Host "  ✅ CloudFront cert ARN: $cloudFrontCertArn" -ForegroundColor Green
+
+# ============================================================================
+# Step 4: Deploy ACM Certificate in $Region (for ALB)
+# ============================================================================
+Write-Host "`n[4/7] Deploying ACM certificate in $Region (for ALB)..." -ForegroundColor Cyan
+
+$certStackRegional = "smart-atp-$ClientName-cert-$Region"
+
+if ($Region -eq "us-east-1") {
+    Write-Host "  Region is us-east-1 — reusing CloudFront cert for ALB" -ForegroundColor Gray
+    $regionalCertArn = $cloudFrontCertArn
+} else {
+    Write-Host "  Stack : $certStackRegional" -ForegroundColor Gray
+    Write-Host "  Domain: $domainName" -ForegroundColor Gray
+
+    aws cloudformation deploy `
+        --stack-name $certStackRegional `
+        --template-file $certTemplatePath `
+        --parameter-overrides "DomainName=$domainName" "HostedZoneId=$hostedZoneId" `
+        --region $Region `
+        --no-fail-on-empty-changeset
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  ❌ Failed to deploy ACM certificate in $Region" -ForegroundColor Red
+        exit 1
+    }
+
+    # Get the regional cert ARN from stack output
+    $regionalCertStackInfo = aws cloudformation describe-stacks `
+        --stack-name $certStackRegional `
+        --region $Region 2>$null | ConvertFrom-Json
+
+    $regionalCertArn = ($regionalCertStackInfo.Stacks[0].Outputs | Where-Object { $_.OutputKey -eq "CertificateArn" }).OutputValue
+    if (-not $regionalCertArn) {
+        Write-Host "  ❌ Could not retrieve CertificateArn from stack: $certStackRegional" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  ✅ Regional cert ARN: $regionalCertArn" -ForegroundColor Green
+}
+
+# ============================================================================
 # Step 3: Check if stack exists
 # ============================================================================
-Write-Host "`n[3/5] Checking stack status..." -ForegroundColor Cyan
+Write-Host "`n[5/7] Checking stack status..." -ForegroundColor Cyan
 
 $previousErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
@@ -120,7 +204,7 @@ if ($stackExists -and $LASTEXITCODE -eq 0) {
 # ============================================================================
 # Step 4: Confirm Deployment
 # ============================================================================
-Write-Host "`n[4/5] Deployment confirmation..." -ForegroundColor Cyan
+Write-Host "`n[6/7] Deployment confirmation..." -ForegroundColor Cyan
 
 if ($isUpdate) {
     Write-Host "`n⚠️  WARNING: This will UPDATE the existing infrastructure stack!" -ForegroundColor Yellow
@@ -142,7 +226,7 @@ if ($confirm -ne "yes") {
 # ============================================================================
 # Step 5: Deploy Stack
 # ============================================================================
-Write-Host "`n[5/5] Deploying infrastructure stack...`n" -ForegroundColor Cyan
+Write-Host "`n[7/7] Deploying infrastructure stack...`n" -ForegroundColor Cyan
 
 if ($CreateChangeSet) {
     $changeSetName = "changeset-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
@@ -181,88 +265,11 @@ if ($CreateChangeSet) {
         $paramOverrides += "$($param.ParameterKey)=$($param.ParameterValue)"
     }
 
-    # -------------------------------------------------------------------------
-    # Resolve CloudFrontCertificateArn from us-east-1
-    # CloudFront is a global service - AWS mandates its ACM cert be in us-east-1
-    # regardless of which region the rest of the infrastructure is in.
-    # We auto-create a dedicated CloudFormation stack in us-east-1 for this cert.
-    # -------------------------------------------------------------------------
-    $cfCertInParams = $paramContent | Where-Object { $_.ParameterKey -eq "CloudFrontCertificateArn" }
-    if (-not $cfCertInParams) {
-        $domainParam   = ($paramContent | Where-Object { $_.ParameterKey -eq "DomainName" }).ParameterValue
-        $hostedZoneParam = ($paramContent | Where-Object { $_.ParameterKey -eq "HostedZoneId" }).ParameterValue
-        $cfCertStackName = "smart-atp-$ClientName-cloudfront-certificate"
-
-        Write-Host "  Resolving CloudFront certificate in us-east-1 for: $domainParam" -ForegroundColor Gray
-
-        # Check for an already ISSUED cert first (fastest path)
-        try {
-            $certsJson = aws acm list-certificates `
-                --region us-east-1 `
-                --certificate-statuses ISSUED `
-                --query "CertificateSummaryList[?DomainName=='$domainParam'].CertificateArn" `
-                --output json 2>$null
-            $existingCerts = if ($LASTEXITCODE -eq 0 -and $certsJson) { $certsJson | ConvertFrom-Json } else { @() }
-        } catch {
-            $existingCerts = @()
-        }
-
-        if ($existingCerts -and $existingCerts.Count -gt 0) {
-            # Cert already exists and is ISSUED - use it directly
-            $cfCertArn = $existingCerts[0]
-            Write-Host "  Found existing ISSUED certificate: $cfCertArn" -ForegroundColor Green
-        } else {
-            # No ISSUED cert - deploy/update the CloudFormation stack in us-east-1
-            Write-Host "  No existing certificate found. Deploying certificate stack in us-east-1..." -ForegroundColor Yellow
-            Write-Host "  Stack: $cfCertStackName" -ForegroundColor Gray
-
-            $certTemplatePath = Join-Path $currentDir "02-dns-acm\acm-certificate.yaml"
-            if (-not (Test-Path $certTemplatePath)) {
-                Write-Host "  ERROR: Certificate template not found at: $certTemplatePath" -ForegroundColor Red
-                exit 1
-            }
-
-            aws cloudformation deploy `
-                --stack-name $cfCertStackName `
-                --template-file $certTemplatePath `
-                --parameter-overrides "DomainName=$domainParam" "HostedZoneId=$hostedZoneParam" `
-                --region us-east-1 `
-                --no-fail-on-empty-changeset 2>&1 | Write-Host
-
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "  ERROR: Certificate stack deployment failed." -ForegroundColor Red
-                Write-Host "  Check: https://console.aws.amazon.com/cloudformation/home?region=us-east-1" -ForegroundColor Gray
-                exit 1
-            }
-
-            Write-Host "  Certificate stack deployed successfully." -ForegroundColor Green
-
-            # Read the cert ARN from the stack output
-            try {
-                $cfCertStackJson = aws cloudformation describe-stacks `
-                    --stack-name $cfCertStackName `
-                    --region us-east-1 `
-                    --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" `
-                    --output json 2>$null
-                $cfCertArn = if ($LASTEXITCODE -eq 0 -and $cfCertStackJson) {
-                    ($cfCertStackJson | ConvertFrom-Json)[0]
-                } else { $null }
-            } catch {
-                $cfCertArn = $null
-            }
-
-            if (-not $cfCertArn) {
-                Write-Host "  ERROR: Could not read CertificateArn from stack outputs." -ForegroundColor Red
-                exit 1
-            }
-
-            Write-Host "  Certificate ARN: $cfCertArn" -ForegroundColor Green
-        }
-
-        $paramOverrides += "CloudFrontCertificateArn=$cfCertArn"
-    } else {
-        Write-Host "  Using CloudFrontCertificateArn from parameter file." -ForegroundColor Gray
-    }
+    # Inject both certificate ARNs resolved from pre-deployment cert stacks
+    $paramOverrides += "CloudFrontCertificateArn=$cloudFrontCertArn"
+    $paramOverrides += "RegionalCertificateArn=$regionalCertArn"
+    Write-Host "  Injected CloudFrontCertificateArn: $cloudFrontCertArn" -ForegroundColor Gray
+    Write-Host "  Injected RegionalCertificateArn  : $regionalCertArn" -ForegroundColor Gray
 
     $paramString = $paramOverrides -join " "
     

@@ -11,11 +11,11 @@ param(
     [Parameter(Mandatory=$false)]
     [string]$TemplateFile = "application-stack.yaml",
 
-    [Parameter(Mandatory=$false)]
-    [string]$ClientName = "adaptscaletechnologies",
+    [Parameter(Mandatory=$true)]
+    [string]$ClientName,
 
-    [Parameter(Mandatory=$false)]
-    [string]$Region = "us-east-1",
+    [Parameter(Mandatory=$true)]
+    [string]$Region,
 
     [Parameter(Mandatory=$false)]
     [string]$Profile = "default",
