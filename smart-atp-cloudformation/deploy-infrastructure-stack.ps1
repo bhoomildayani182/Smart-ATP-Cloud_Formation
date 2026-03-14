@@ -227,11 +227,20 @@ if ($CreateChangeSet) {
             exit 1
         }
         
-        # Try to get stack events
-        $events = aws cloudformation describe-stack-events `
-            --stack-name $StackName `
-            --region $Region `
-            --max-items 20 2>$null | ConvertFrom-Json
+        # Try to get stack events (stack may not exist yet - ignore errors)
+        try {
+            $eventsJson = aws cloudformation describe-stack-events `
+                --stack-name $StackName `
+                --region $Region `
+                --max-items 20 2>$null
+            if ($LASTEXITCODE -eq 0 -and $eventsJson) {
+                $events = $eventsJson | ConvertFrom-Json
+            } else {
+                $events = $null
+            }
+        } catch {
+            $events = $null
+        }
         
         if ($events -and $events.StackEvents) {
             $newEvents = $events.StackEvents | Sort-Object Timestamp
@@ -246,11 +255,11 @@ if ($CreateChangeSet) {
                     $reason = if ($evt.ResourceStatusReason) { " - $($evt.ResourceStatusReason)" } else { "" }
                     
                     $icon = switch -Wildcard ($status) {
-                        "*COMPLETE" { "✅" }
-                        "*IN_PROGRESS" { "⏳" }
-                        "*FAILED" { "❌" }
-                        "*ROLLBACK*" { "🔄" }
-                        default { "ℹ️" }
+                        "*COMPLETE" { "complete" }
+                        "*IN_PROGRESS" { "in progress" }
+                        "*FAILED" { "failed" }
+                        "*ROLLBACK*" { "rollback" }
+                        default { "info" }
                     }
                     
                     $color = switch -Wildcard ($status) {
@@ -270,9 +279,14 @@ if ($CreateChangeSet) {
         }
         
         if ($jobState -eq "Completed" -or $jobState -eq "Failed") {
-            $stackInfo = aws cloudformation describe-stacks `
-                --stack-name $StackName `
-                --region $Region 2>$null | ConvertFrom-Json
+            try {
+                $stackInfoJson = aws cloudformation describe-stacks `
+                    --stack-name $StackName `
+                    --region $Region 2>$null
+                $stackInfo = if ($LASTEXITCODE -eq 0 -and $stackInfoJson) { $stackInfoJson | ConvertFrom-Json } else { $null }
+            } catch {
+                $stackInfo = $null
+            }
             
             if ($stackInfo) {
                 $currentStatus = $stackInfo.Stacks[0].StackStatus
