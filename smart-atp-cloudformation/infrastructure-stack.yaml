@@ -43,6 +43,12 @@ Parameters:
     AllowedPattern: '^Z[A-Z0-9]+$'
     ConstraintDescription: 'Must be a valid Route53 Hosted Zone ID starting with Z'
 
+  CloudFrontCertificateArn:
+    Type: String
+    Description: 'ACM Certificate ARN in us-east-1 for CloudFront (required by AWS - must always be us-east-1)'
+    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]+:certificate/.+$'
+    ConstraintDescription: 'Must be a valid ACM certificate ARN in us-east-1'
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -205,7 +211,8 @@ Resources:
       Parameters:
         ClientName: !Ref ClientName
         DomainName: !Ref DomainName
-        CertificateArn: !GetAtt CertificateStack.Outputs.CertificateArn
+        CertificateArn: !Ref CloudFrontCertificateArn
+        BucketRegion: !Ref AWS::Region
         CloudFrontFunctionArn: !GetAtt CloudFrontFunctionStack.Outputs.CloudFrontFunctionArn
         HostedZoneId: !Ref HostedZoneId
       Tags:

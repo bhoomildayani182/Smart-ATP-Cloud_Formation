@@ -14,6 +14,10 @@ Parameters:
     Type: String
     Description: 'ACM certificate ARN (must be in us-east-1)'
 
+  BucketRegion:
+    Type: String
+    Description: 'AWS region where the S3 bucket is located'
+
   CloudFrontFunctionArn:
     Type: String
     Description: 'CloudFront Function ARN for path rewriting'
@@ -48,7 +52,7 @@ Resources:
         # S3 Origin Configuration
         Origins:
           - Id: S3Origin
-            DomainName: !Sub '${DomainName}.s3.us-east-1.amazonaws.com'
+            DomainName: !Sub '${DomainName}.s3.${BucketRegion}.amazonaws.com'
             S3OriginConfig:
               OriginAccessIdentity: ''
             OriginAccessControlId: !GetAtt CloudFrontOriginAccessControl.Id

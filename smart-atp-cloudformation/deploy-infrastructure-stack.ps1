@@ -7,15 +7,14 @@
 # ============================================================================
 
 param(
-    [Parameter(Mandatory=$false)]
-    [string]$ClientName = "adaptscaletechnologies",
+    [Parameter(Mandatory=$true)]
+    [string]$ClientName,
 
-    [Parameter(Mandatory=$false)]
-    [string]$Region = "us-east-1",
+    [Parameter(Mandatory=$true)]
+    [string]$Region,
 
-    [Parameter(Mandatory=$false)]
+    [Parameter(Mandatory=$true)]
     [string]$Profile = "default",
-
     [Parameter(Mandatory=$false)]
     [string]$ParameterFile = "",
 
