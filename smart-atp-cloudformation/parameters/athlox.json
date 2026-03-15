@@ -46,5 +46,13 @@
   {
     "ParameterKey": "TemplatesBucketName",
     "ParameterValue": "smart-atp-athlox-cfn-templates"
+  },
+  {
+    "ParameterKey": "BasicAuthName",
+    "ParameterValue": "zrdUMvZHtDKs"
+  },
+  {
+    "ParameterKey": "BasicAuthPassword",
+    "ParameterValue": "*Hx&*h3@*SPIy5&43yqZVk9W0QzmNwfp"
   }
 ]

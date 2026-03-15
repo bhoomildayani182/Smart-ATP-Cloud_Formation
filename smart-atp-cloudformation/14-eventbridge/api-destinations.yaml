@@ -10,6 +10,16 @@ Parameters:
     Type: String
     Description: 'API endpoint base URL'
 
+  BasicAuthName:
+    Type: String
+    Description: 'Basic Auth Username'
+    NoEcho: true
+
+  BasicAuthPassword:
+    Type: String
+    Description: 'Basic Auth Password'
+    NoEcho: true
+
 Resources:
   # ============================================================================
   # Connection (for API authentication)
@@ -22,8 +32,8 @@ Resources:
       AuthorizationType: BASIC
       AuthParameters:
         BasicAuthParameters:
-          Username: 'zrdUMvZHtDKs'
-          Password: '*Hx&*h3@*SPIy5&43yqZVk9W0QzmNwfp'
+          Username: !Ref BasicAuthName
+          Password: !Ref BasicAuthPassword
 
   # ============================================================================
   # API Destinations (8 cleanup destinations)
