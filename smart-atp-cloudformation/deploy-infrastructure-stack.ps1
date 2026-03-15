@@ -2,7 +2,7 @@
 # Smart ATP - Deploy Infrastructure Stack (Phase 1)
 # ============================================================================
 # This script deploys the infrastructure components including:
-# - Networking, ECR, S3, IAM, Secrets, Load Balancers, CloudFront, DNS
+# - Networking, ECR, S3, IAM, Secrets, Load Balancers, CloudFront, DNS, Database, API Gateway
 # After this deployment, push Docker images to ECR before running Phase 2
 # ============================================================================
 
@@ -50,7 +50,7 @@ Write-Host "  Parameter File: $ParameterFile" -ForegroundColor Gray
 # ============================================================================
 # Step 1: Validate Prerequisites
 # ============================================================================
-Write-Host "`n[1/7] Validating prerequisites..." -ForegroundColor Cyan
+Write-Host "`n[1/8] Validating prerequisites..." -ForegroundColor Cyan
 
 # Check if parameter file exists
 if (-not (Test-Path $ParameterFile)) {
@@ -81,7 +81,7 @@ Write-Host "  ✅ AWS credentials valid (Account: $accountId)" -ForegroundColor 
 # ============================================================================
 # Step 2: Validate Infrastructure Template
 # ============================================================================
-Write-Host "`n[2/7] Validating infrastructure template..." -ForegroundColor Cyan
+Write-Host "`n[2/8] Validating infrastructure template..." -ForegroundColor Cyan
 
 $validation = aws cloudformation validate-template `
     --template-body file://infrastructure-stack.yaml `
@@ -97,7 +97,7 @@ Write-Host "  ✅ Infrastructure template is valid" -ForegroundColor Green
 # ============================================================================
 # Step 3: Deploy ACM Certificate in us-east-1 (for CloudFront)
 # ============================================================================
-Write-Host "`n[3/7] Deploying ACM certificate in us-east-1 (for CloudFront)..." -ForegroundColor Cyan
+Write-Host "`n[3/8] Deploying ACM certificate in us-east-1 (for CloudFront)..." -ForegroundColor Cyan
 
 $certStackUsEast1 = "smart-atp-$ClientName-cert-us-east-1"
 $certTemplatePath = Join-Path (Get-Location) "02-dns-acm/acm-certificate.yaml"
@@ -142,7 +142,7 @@ Write-Host "  ✅ CloudFront cert ARN: $cloudFrontCertArn" -ForegroundColor Gree
 # ============================================================================
 # Step 4: Deploy ACM Certificate in $Region (for ALB)
 # ============================================================================
-Write-Host "`n[4/7] Deploying ACM certificate in $Region (for ALB)..." -ForegroundColor Cyan
+Write-Host "`n[4/8] Deploying ACM certificate in $Region (for ALB)..." -ForegroundColor Cyan
 
 $certStackRegional = "smart-atp-$ClientName-cert-$Region"
 
@@ -179,9 +179,62 @@ if ($Region -eq "us-east-1") {
 }
 
 # ============================================================================
-# Step 3: Check if stack exists
+# Step 5: Check for Existing Database Resources (to prevent collision errors)
 # ============================================================================
-Write-Host "`n[5/7] Checking stack status..." -ForegroundColor Cyan
+Write-Host "`n[5/8] Checking for existing database resources..." -ForegroundColor Cyan
+
+# Read parameter file and build base overrides
+$paramContent = Get-Content $ParameterFile | ConvertFrom-Json
+$paramOverrides = @()
+foreach ($param in $paramContent) {
+    $paramOverrides += "$($param.ParameterKey)=$($param.ParameterValue)"
+}
+
+$ParamGroupName = "smart-atp-$ClientName-parameter-group"
+$DBInstanceId   = "ecssmartatp${ClientName}prod"
+
+# Check Parameter Group
+$paramGroupResult = aws rds describe-db-parameter-groups `
+    --db-parameter-group-name $ParamGroupName `
+    --region $Region 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  ✅ Found existing DB Parameter Group: $ParamGroupName" -ForegroundColor Green
+    $paramOverrides += "ExistingParameterGroupName=$ParamGroupName"
+} else {
+    Write-Host "  ℹ️  No existing DB Parameter Group found - will create new" -ForegroundColor Gray
+}
+
+# Check RDS Instance
+$dbInstanceResult = aws rds describe-db-instances `
+    --db-instance-identifier $DBInstanceId `
+    --region $Region 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  ✅ Found existing RDS Instance: $DBInstanceId" -ForegroundColor Green
+    $paramOverrides += "ExistingDBInstanceIdentifier=$DBInstanceId"
+    try {
+        $dbData    = $dbInstanceResult | ConvertFrom-Json
+        $dbEndpoint = $dbData.DBInstances[0].Endpoint.Address
+        $paramOverrides += "ExistingRdsEndpoint=$dbEndpoint"
+        Write-Host "     Endpoint: $dbEndpoint" -ForegroundColor Gray
+    } catch {
+        Write-Host "     Warning: Could not retrieve endpoint from existing DB" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "  ℹ️  No existing RDS Instance found - will create new" -ForegroundColor Gray
+}
+
+# Inject both certificate ARNs resolved from pre-deployment cert stacks
+$paramOverrides += "CloudFrontCertificateArn=$cloudFrontCertArn"
+$paramOverrides += "RegionalCertificateArn=$regionalCertArn"
+Write-Host "  Injected CloudFrontCertificateArn: $cloudFrontCertArn" -ForegroundColor Gray
+Write-Host "  Injected RegionalCertificateArn  : $regionalCertArn" -ForegroundColor Gray
+
+$paramString = $paramOverrides -join " "
+
+# ============================================================================
+# Step 6: Check if stack exists
+# ============================================================================
+Write-Host "`n[6/8] Checking stack status..." -ForegroundColor Cyan
 
 $previousErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
@@ -204,7 +257,7 @@ if ($stackExists -and $LASTEXITCODE -eq 0) {
 # ============================================================================
 # Step 4: Confirm Deployment
 # ============================================================================
-Write-Host "`n[6/7] Deployment confirmation..." -ForegroundColor Cyan
+Write-Host "`n[7/8] Deployment confirmation..." -ForegroundColor Cyan
 
 if ($isUpdate) {
     Write-Host "`n⚠️  WARNING: This will UPDATE the existing infrastructure stack!" -ForegroundColor Yellow
@@ -226,7 +279,7 @@ if ($confirm -ne "yes") {
 # ============================================================================
 # Step 5: Deploy Stack
 # ============================================================================
-Write-Host "`n[7/7] Deploying infrastructure stack...`n" -ForegroundColor Cyan
+Write-Host "`n[8/8] Deploying infrastructure stack...`n" -ForegroundColor Cyan
 
 if ($CreateChangeSet) {
     $changeSetName = "changeset-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
@@ -258,20 +311,7 @@ if ($CreateChangeSet) {
     $templatePath = Join-Path $currentDir "infrastructure-stack.yaml"
     $paramFilePath = Join-Path $currentDir $ParameterFile
     
-    # Read parameter file and convert to Key=Value format
-    $paramContent = Get-Content $paramFilePath | ConvertFrom-Json
-    $paramOverrides = @()
-    foreach ($param in $paramContent) {
-        $paramOverrides += "$($param.ParameterKey)=$($param.ParameterValue)"
-    }
-
-    # Inject both certificate ARNs resolved from pre-deployment cert stacks
-    $paramOverrides += "CloudFrontCertificateArn=$cloudFrontCertArn"
-    $paramOverrides += "RegionalCertificateArn=$regionalCertArn"
-    Write-Host "  Injected CloudFrontCertificateArn: $cloudFrontCertArn" -ForegroundColor Gray
-    Write-Host "  Injected RegionalCertificateArn  : $regionalCertArn" -ForegroundColor Gray
-
-    $paramString = $paramOverrides -join " "
+    # $paramOverrides and $paramString were already built in Step 5 (DB check)
     
     Write-Host "Starting deployment in background with event monitoring...`n" -ForegroundColor Green
     

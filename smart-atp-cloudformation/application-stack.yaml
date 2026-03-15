@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'Smart ATP - Application Stack (Phase 2) - Database, ECS, Services, API Gateway, DNS, Pipeline, EventBridge'
+Description: 'Smart ATP - Application Stack (Phase 2) - ECS, Services, DNS, Pipeline, EventBridge'
 
 ################################################################################
 # Parameters
@@ -24,25 +24,6 @@ Parameters:
       - production
       - staging
       - development
-
-  DBInstanceClass:
-    Type: String
-    Description: 'RDS instance class'
-    Default: 'db.t3.micro'
-    AllowedValues:
-      - db.t3.micro
-      - db.t3.micro
-      - db.t3.medium
-      - db.t3.large
-      - db.r5.large
-      - db.r5.xlarge
-
-  DBAllocatedStorage:
-    Type: Number
-    Description: 'RDS allocated storage in GB'
-    Default: 20
-    MinValue: 20
-    MaxValue: 1000
 
   ContainerCPU:
     Type: String
@@ -73,14 +54,6 @@ Parameters:
     MinValue: 1
     MaxValue: 10
 
-  EnableMultiAZ:
-    Type: String
-    Description: 'Enable Multi-AZ for RDS'
-    Default: 'false'
-    AllowedValues:
-      - 'true'
-      - 'false'
-
   TemplatesBucketName:
     Type: String
     Description: 'S3 bucket name containing CloudFormation nested templates (e.g., smart-atp-{clientname}-cfn-templates)'
@@ -92,20 +65,15 @@ Parameters:
     Description: 'Name of the Infrastructure Stack (Phase 1) to import values from'
     Default: 'smart-atp-infrastructure'
 
-  ExistingParameterGroupName:
+  BasicAuthName:
     Type: String
-    Description: 'Optional: Name of existing parameter group to reuse'
-    Default: ''
+    Description: 'Basic Auth Username'
+    NoEcho: true
 
-  ExistingDBInstanceIdentifier:
+  BasicAuthPassword:
     Type: String
-    Description: 'Optional: Existing RDS Instance Identifier'
-    Default: ''
-
-  ExistingRdsEndpoint:
-    Type: String
-    Description: 'Optional: Existing RDS Endpoint Address'
-    Default: ''
+    Description: 'Basic Auth Password'
+    NoEcho: true
 
 ################################################################################
 # Nested Stacks
@@ -113,63 +81,7 @@ Parameters:
 Resources:
 
   # ============================================================================
-  # 1. Database Parameter Group
-  # ============================================================================
-  DatabaseParameterGroupStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
-      Parameters:
-        ClientName: !Ref ClientName
-        ExistingParameterGroupName: !Ref ExistingParameterGroupName
-      Tags:
-        - Key: Name
-          Value: !Sub '${ClientName}-db-parameter-group'
-        - Key: Environment
-          Value: !Ref Environment
-
-  # ============================================================================
-  # 2. Database (depends on Networking, Secrets from Phase 1)
-  # ============================================================================
-  DatabaseStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/rds.yaml'
-      Parameters:
-        ClientName: !Ref ClientName
-        Environment: !Ref Environment
-        DBInstanceClass: !Ref DBInstanceClass
-        DBAllocatedStorage: !Ref DBAllocatedStorage
-        EnableMultiAZ: !Ref EnableMultiAZ
-        ExistingDBInstanceIdentifier: !Ref ExistingDBInstanceIdentifier
-        ExistingRdsEndpoint: !Ref ExistingRdsEndpoint
-        VpcId: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-VpcId'
-        PrivateSubnet1: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet1'
-        PrivateSubnet2: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-PrivateSubnet2'
-        RdsSecurityGroup: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-RdsSecurityGroup'
-        ParameterGroupName: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
-        MasterPassword: !Sub 
-          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_PASSWORD}}'
-          - SecretArn: !ImportValue 
-              Fn::Sub: '${InfrastructureStackName}-SecretArn'
-        MasterUsername: !Sub 
-          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_USER}}'
-          - SecretArn: !ImportValue 
-              Fn::Sub: '${InfrastructureStackName}-SecretArn'
-      Tags:
-        - Key: Name
-          Value: !Sub '${ClientName}-database'
-        - Key: Environment
-          Value: !Ref Environment
-    DependsOn:
-      - DatabaseParameterGroupStack
-
-  # ============================================================================
-  # 3. ECS Cluster
+  # 1. ECS Cluster
   # ============================================================================
   ECSClusterStack:
     Type: AWS::CloudFormation::Stack
@@ -208,14 +120,13 @@ Resources:
           Fn::Sub: '${InfrastructureStackName}-SecretArn'
         SecretName: !ImportValue 
           Fn::Sub: '${InfrastructureStackName}-SecretName'
-        DbHost: !GetAtt DatabaseStack.Outputs.RdsEndpoint
+        DbHost: !ImportValue
+          Fn::Sub: '${InfrastructureStackName}-DatabaseEndpoint'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-task-definitions'
         - Key: Environment
           Value: !Ref Environment
-    DependsOn:
-      - DatabaseStack
 
   # ============================================================================
   # 5. ECS Services (depends on Task Definitions, Load Balancers from Phase 1)
@@ -295,29 +206,7 @@ Resources:
       - TaskDefinitionsStack
 
   # ============================================================================
-  # 6. API Gateway WebSocket (depends on Services)
-  # ============================================================================
-  ApiGatewayStack:
-    Type: AWS::CloudFormation::Stack
-    Properties:
-      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/12-apigateway/websocket.yaml'
-      Parameters:
-        ClientName: !Ref ClientName
-        DomainName: !Ref DomainName
-        BackendDomain: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-AlbDnsName'
-        CertificateArn: !ImportValue 
-          Fn::Sub: '${InfrastructureStackName}-RegionalCertificateArn'
-      Tags:
-        - Key: Name
-          Value: !Sub '${ClientName}-apigateway'
-        - Key: Environment
-          Value: !Ref Environment
-    DependsOn:
-      - ApiServiceStack
-
-  # ============================================================================
-  # 7. Route53 DNS Records - Phase 2 (WebSocket only)
+  # 6. Route53 DNS Records - Phase 2 (WebSocket only)
   # ============================================================================
   DNSRecordsPhase2Stack:
     Type: AWS::CloudFormation::Stack
@@ -325,15 +214,15 @@ Resources:
       TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/02-dns-acm/dns-records-phase2.yaml'
       Parameters:
         DomainName: !Ref DomainName
-        WebSocketDomainName: !GetAtt ApiGatewayStack.Outputs.WebSocketDomainName
-        WebSocketHostedZoneId: !GetAtt ApiGatewayStack.Outputs.WebSocketHostedZoneId
+        WebSocketDomainName: !ImportValue
+          Fn::Sub: '${InfrastructureStackName}-WebSocketDomainName'
+        WebSocketHostedZoneId: !ImportValue
+          Fn::Sub: '${InfrastructureStackName}-WebSocketHostedZoneId'
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-dns-records-phase2'
         - Key: Environment
           Value: !Ref Environment
-    DependsOn:
-      - ApiGatewayStack
 
   # ============================================================================
   # 8. CodePipeline (depends on Services, S3, IAM from Phase 1)
@@ -408,6 +297,8 @@ Resources:
       Parameters:
         ClientName: !Ref ClientName
         ApiEndpoint: !Sub 'api.${DomainName}'
+        BasicAuthName: !Ref BasicAuthName
+        BasicAuthPassword: !Ref BasicAuthPassword
       Tags:
         - Key: Name
           Value: !Sub '${ClientName}-eventbridge-destinations'
@@ -462,13 +353,6 @@ Resources:
 # Outputs
 ################################################################################
 Outputs:
-  # Database
-  DatabaseEndpoint:
-    Description: 'RDS Database Endpoint'
-    Value: !GetAtt DatabaseStack.Outputs.RdsEndpoint
-    Export:
-      Name: !Sub '${AWS::StackName}-DatabaseEndpoint'
-
   # ECS
   ClusterName:
     Description: 'ECS Cluster Name'
@@ -495,16 +379,16 @@ Outputs:
     Description: 'Worker Service Name'
     Value: !GetAtt WorkerServiceStack.Outputs.WorkerServiceName
 
-  # API Gateway
+  # API Gateway (exported by infrastructure stack)
   WebSocketUrl:
     Description: 'WebSocket URL'
-    Value: !GetAtt ApiGatewayStack.Outputs.WSEndpointURL
-    Export:
-      Name: !Sub '${AWS::StackName}-WebSocketUrl'
+    Value: !ImportValue
+      Fn::Sub: '${InfrastructureStackName}-WebSocketUrl'
 
   WebSocketApiId:
     Description: 'WebSocket API ID'
-    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketAPIId
+    Value: !ImportValue
+      Fn::Sub: '${InfrastructureStackName}-WebSocketApiId'
 
   # User-Facing URLs
   WebSocketEndpoint:

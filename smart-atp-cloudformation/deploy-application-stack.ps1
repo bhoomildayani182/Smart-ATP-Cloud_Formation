@@ -2,7 +2,7 @@
 # Smart ATP - Deploy Application Stack (Phase 2)
 # ============================================================================
 # This script deploys the application components including:
-# - Database, ECS Cluster, Services, API Gateway, DNS, Pipeline, EventBridge
+# - ECS Cluster, Services, DNS, Pipeline, EventBridge
 # PREREQUISITE: Infrastructure stack (Phase 1) must be deployed and Docker
 # images must be pushed to ECR repositories
 # ============================================================================
@@ -205,11 +205,10 @@ if (-not $SkipValidation) {
 }
 
 # ============================================================================
-# Step 4: Check for Existing Database Resources (to prevent collision errors)
+# Step 4: Build Parameter Overrides
 # ============================================================================
-Write-Host "`n[4/8] Checking for existing database resources..." -ForegroundColor Cyan
 
-# Read parameter file content first
+# Read parameter file content
 $paramContent = Get-Content $ParameterFile | ConvertFrom-Json
 $paramOverrides = @()
 foreach ($param in $paramContent) {
@@ -218,38 +217,12 @@ foreach ($param in $paramContent) {
 # Add infrastructure stack name
 $paramOverrides += "InfrastructureStackName=$InfrastructureStackName"
 
-$ParamGroupName = "smart-atp-$ClientName-parameter-group"
-$DBInstanceId = "ecssmartatp${ClientName}prod"
-
-# Check Parameter Group
-$paramGroupResult = aws rds describe-db-parameter-groups --db-parameter-group-name $ParamGroupName --region $Region 2>&1
-if ($LASTEXITCODE -eq 0) {
-    Write-Host "  ✅ Found existing DB Parameter Group: $ParamGroupName" -ForegroundColor Green
-    $paramOverrides += "ExistingParameterGroupName=$ParamGroupName"
-}
-
-# Check RDS Instance
-$dbInstanceResult = aws rds describe-db-instances --db-instance-identifier $DBInstanceId --region $Region 2>&1
-if ($LASTEXITCODE -eq 0) {
-    Write-Host "  ✅ Found existing RDS Instance: $DBInstanceId" -ForegroundColor Green
-    $paramOverrides += "ExistingDBInstanceIdentifier=$DBInstanceId"
-    
-    try {
-        $dbData = $dbInstanceResult | ConvertFrom-Json
-        $dbEndpoint = $dbData.DBInstances[0].Endpoint.Address
-        $paramOverrides += "ExistingRdsEndpoint=$dbEndpoint"
-        Write-Host "     Endpoint: $dbEndpoint" -ForegroundColor Gray
-    } catch {
-        Write-Host "     Warning: Could not retrieve endpoint from existing DB" -ForegroundColor Yellow
-    }
-}
-
 $paramString = $paramOverrides -join " "
 
 # ============================================================================
 # Step 5: Validate Application Template
 # ============================================================================
-Write-Host "`n[5/7] Validating application template..." -ForegroundColor Cyan
+Write-Host "`n[4/6] Validating application template..." -ForegroundColor Cyan
 
 $validation = aws cloudformation validate-template `
     --template-body file://$TemplateFile `
@@ -263,9 +236,9 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "  ✅ Template is valid" -ForegroundColor Green
 
 # ============================================================================
-# Step 7: Check if stack exists
+# Step 5: Check if stack exists
 # ============================================================================
-Write-Host "`n[7/8] Checking stack status..." -ForegroundColor Cyan
+Write-Host "`n[5/6] Checking stack status..." -ForegroundColor Cyan
 
 $previousErrorAction = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
@@ -287,10 +260,10 @@ if ($stackExists -and $LASTEXITCODE -eq 0) {
 }
 
 # ============================================================================
-# Step 7: Deployment confirmation
+# Step 6: Deployment confirmation
 # ============================================================================
 $currentDir = Get-Location
-Write-Host "`n[7/7] Deployment confirmation..." -ForegroundColor Cyan
+Write-Host "`n[6/6] Deployment confirmation..." -ForegroundColor Cyan
 
 if ($isUpdate) {
     Write-Host "`n⚠️  WARNING: This will UPDATE the existing application stack!" -ForegroundColor Yellow
@@ -310,9 +283,9 @@ if ($confirm -ne "yes") {
 }
 
 # ============================================================================
-# Step 8: Deploy Stack
+# Step 6: Deploy Stack
 # ============================================================================
-Write-Host "`n[8/8] Deploying application stack...`n" -ForegroundColor Cyan
+Write-Host "`nDeploying application stack...`n" -ForegroundColor Cyan
 
 if ($CreateChangeSet) {
     # Change Set logic using packaged template

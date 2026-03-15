@@ -58,6 +58,47 @@ Parameters:
     AllowedPattern: '^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/.+$'
     ConstraintDescription: 'Must be a valid ACM certificate ARN in the deployment region'
 
+  DBInstanceClass:
+    Type: String
+    Description: 'RDS instance class'
+    Default: 'db.t3.micro'
+    AllowedValues:
+      - db.t3.micro
+      - db.t3.medium
+      - db.t3.large
+      - db.r5.large
+      - db.r5.xlarge
+
+  DBAllocatedStorage:
+    Type: Number
+    Description: 'RDS allocated storage in GB'
+    Default: 20
+    MinValue: 20
+    MaxValue: 1000
+
+  EnableMultiAZ:
+    Type: String
+    Description: 'Enable Multi-AZ for RDS'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+  ExistingParameterGroupName:
+    Type: String
+    Description: 'Optional: Name of existing parameter group to reuse'
+    Default: ''
+
+  ExistingDBInstanceIdentifier:
+    Type: String
+    Description: 'Optional: Existing RDS Instance Identifier'
+    Default: ''
+
+  ExistingRdsEndpoint:
+    Type: String
+    Description: 'Optional: Existing RDS Endpoint Address'
+    Default: ''
+
 ################################################################################
 # Nested Stacks
 ################################################################################
@@ -249,6 +290,79 @@ Resources:
       - CloudFrontStack
       - ALBStack
       - NLBStack
+
+  # ============================================================================
+  # 10. Database Parameter Group
+  # ============================================================================
+  DatabaseParameterGroupStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/parameter-group.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        ExistingParameterGroupName: !Ref ExistingParameterGroupName
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-db-parameter-group'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ============================================================================
+  # 11. Database (depends on Networking, Secrets)
+  # ============================================================================
+  DatabaseStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/08-database/rds.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        Environment: !Ref Environment
+        DBInstanceClass: !Ref DBInstanceClass
+        DBAllocatedStorage: !Ref DBAllocatedStorage
+        EnableMultiAZ: !Ref EnableMultiAZ
+        ExistingDBInstanceIdentifier: !Ref ExistingDBInstanceIdentifier
+        ExistingRdsEndpoint: !Ref ExistingRdsEndpoint
+        VpcId: !GetAtt NetworkingStack.Outputs.VpcId
+        PrivateSubnet1: !GetAtt NetworkingStack.Outputs.PrivateSubnet1
+        PrivateSubnet2: !GetAtt NetworkingStack.Outputs.PrivateSubnet2
+        RdsSecurityGroup: !GetAtt NetworkingStack.Outputs.RdsSecurityGroup
+        ParameterGroupName: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
+        MasterPassword: !Sub
+          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_PASSWORD}}'
+          - SecretArn: !GetAtt SecretsStack.Outputs.SecretArn
+        MasterUsername: !Sub
+          - '{{resolve:secretsmanager:${SecretArn}:SecretString:DB_USER}}'
+          - SecretArn: !GetAtt SecretsStack.Outputs.SecretArn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-database'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - DatabaseParameterGroupStack
+      - NetworkingStack
+      - SecretsStack
+
+  # ============================================================================
+  # 12. API Gateway WebSocket (depends on ALB)
+  # ============================================================================
+  ApiGatewayStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub 'https://${TemplatesBucketName}.s3.amazonaws.com/12-apigateway/websocket.yaml'
+      Parameters:
+        ClientName: !Ref ClientName
+        DomainName: !Ref DomainName
+        BackendDomain: !GetAtt ALBStack.Outputs.AlbDnsName
+        ApiEndpoint: !Sub 'api.${DomainName}'
+        CertificateArn: !Ref RegionalCertificateArn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClientName}-apigateway'
+        - Key: Environment
+          Value: !Ref Environment
+    DependsOn:
+      - ALBStack
 
 ################################################################################
 # Outputs - Export for Application Stack (Phase 2)
@@ -453,6 +567,44 @@ Outputs:
     Value: !GetAtt CloudFrontStack.Outputs.DistributionDomainName
     Export:
       Name: !Sub '${AWS::StackName}-DistributionDomainName'
+
+  # Database Exports
+  DatabaseEndpoint:
+    Description: 'RDS Database Endpoint'
+    Value: !GetAtt DatabaseStack.Outputs.RdsEndpoint
+    Export:
+      Name: !Sub '${AWS::StackName}-DatabaseEndpoint'
+
+  ParameterGroupName:
+    Description: 'RDS Parameter Group Name'
+    Value: !GetAtt DatabaseParameterGroupStack.Outputs.ParameterGroupName
+    Export:
+      Name: !Sub '${AWS::StackName}-ParameterGroupName'
+
+  # API Gateway Exports
+  WebSocketUrl:
+    Description: 'WebSocket URL'
+    Value: !GetAtt ApiGatewayStack.Outputs.WSEndpointURL
+    Export:
+      Name: !Sub '${AWS::StackName}-WebSocketUrl'
+
+  WebSocketApiId:
+    Description: 'WebSocket API ID'
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketAPIId
+    Export:
+      Name: !Sub '${AWS::StackName}-WebSocketApiId'
+
+  WebSocketDomainName:
+    Description: 'WebSocket Custom Domain Name'
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketDomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-WebSocketDomainName'
+
+  WebSocketHostedZoneId:
+    Description: 'WebSocket Custom Domain Hosted Zone ID'
+    Value: !GetAtt ApiGatewayStack.Outputs.WebSocketHostedZoneId
+    Export:
+      Name: !Sub '${AWS::StackName}-WebSocketHostedZoneId'
 
   # User-Facing URLs
   FrontendUrl:
