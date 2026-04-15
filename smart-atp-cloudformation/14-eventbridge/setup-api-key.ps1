@@ -2,7 +2,7 @@
 # Generate and store API key in AWS Secrets Manager
 
 param(
-    [string]$ClientName = "adaptscaletechnologies",
+    [string]$ClientName = "athlox",
     [string]$Region = "us-east-1",
     [string]$ApiKey = ""
 )

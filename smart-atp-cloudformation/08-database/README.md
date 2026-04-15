@@ -39,7 +39,7 @@ Before deploying, ensure the following:
     *   **YAML Escaping**: In `secrets-manager.yaml`, `ExcludeCharacters` MUST use double backslash (`"\\"` or `'\'`) or single quotes without backslash to prevent YAML parsing errors (e.g., `ExcludeCharacters: '"@/\\'`). A trailing backslash escapes the closing quote!
 *   **Parameter Casing**:
     *   `EnableMultiAZ` MUST be lowercase `"true"` or `"false"`. Mixed case like `"False"` will cause CloudFormation validation errors.
-    *   `ClientName` MUST be lowercase alphanumeric with hyphens (e.g., `adaptscaletechnologies`).
+    *   `ClientName` MUST be lowercase alphanumeric with hyphens (e.g., `athlox`).
 *   **Stack Status Handling**:
     *   The deployment script `deploy-module-08-rds.ps1` now automatically handles failed stacks. It detects states like `ROLLBACK_COMPLETE` and deletes the stack before re-creating it.
 *   **Engine Version**: The default MySQL engine version is now `8.0.43` (previously `8.0.35`). ensure your parameter group family matches.

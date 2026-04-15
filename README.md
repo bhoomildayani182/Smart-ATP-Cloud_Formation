@@ -66,7 +66,7 @@ The project uses nested stacks for modularity.
 Ensure these conditions are met **before** running any scripts:
 
 - [ ] **Hosted Zone:** A public Hosted Zone for your domain exists in Route53. Note the `HostedZoneId`.
-- [ ] **Client Name:** Choose a unique, lowercase client identifier (e.g., `adaptscaletechnologies`).
+- [ ] **Client Name:** Choose a unique, lowercase client identifier (e.g., `athlox`).
 - [ ] **Region:** Ensure your AWS CLI/Profile defaults to `us-east-1`.
 - [ ] **Service Quotas:** Ensure your account has sufficient VPC/EIP/ECS quota.
 
@@ -81,28 +81,25 @@ Deployment is strictly ordered: **Upload -> Infrastructure -> Build Images -> Ap
 #### Step 1: Upload Templates to S3 (Prerequisite)
 This script prepares the S3 bucket and uploads all nested templates.
 ```powershell
-pwsh ./upload-templates-to-s3.ps1 -ClientName <client-name>
-# Example: pwsh ./upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+pwsh ./upload-templates-to-s3.ps1 -ClientName <client-name> -Region ap-south-1 -Profile <Profile-Name>
+# Example: pwsh ./upload-templates-to-s3.ps1 -ClientName athlox
 ```
 
 #### Step 2: Deploy Infrastructure Stack (Phase 1)
 Deploys Networking, ECR, IAM, S3, Secrets, Load Balancers, CloudFront, and Certificates.
 ```powershell
-pwsh ./deploy-infrastructure-stack.ps1 -ClientName <client-name>
+pwsh ./deploy-infrastructure-stack.ps1 -ClientName <client-name> -Region ap-south-1 -Profile <Profile-Name>
 # Monitor the output until "✅ Infrastructure Stack Deployed"
 ```
 
 #### Step 3: Build & Push Images
 Once ECR repositories are created (in Step 2), build and push the initial Docker images. This ensures ECS services (in Step 4) can stabilize immediately.
-```powershell
-pwsh ./build-and-push-images.ps1 -ClientName <client-name>
-```
 
 #### Step 4: Deploy Application Stack (Phase 2)
 Deploys Database, ECS Cluster, Services, and Pipelines.
 **Note:** If an RDS instance already exists (e.g., from a partial deployment), the stack will safely reuse it without failing.
 ```powershell
-pwsh ./deploy-application-stack.ps1 -ClientName <client-name>
+pwsh ./deploy-application-stack.ps1 -ClientName <client-name> -Region ap-south-1 -Profile <Profile-Name>
 # This step may take 20-30 minutes (RDS creation)
 ```
 

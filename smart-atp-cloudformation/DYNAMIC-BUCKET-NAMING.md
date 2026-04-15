@@ -9,7 +9,7 @@ All CloudFormation templates and deployment scripts now use **dynamic S3 bucket 
 **Pattern**: `smart-atp-{clientname}-cfn-templates`
 
 **Examples**:
-- Client: `adaptscaletechnologies` → Bucket: `smart-atp-adaptscaletechnologies-cfn-templates`
+- Client: `athlox` → Bucket: `smart-atp-athlox-cfn-templates`
 - Client: `acme-corp` → Bucket: `smart-atp-acme-corp-cfn-templates`
 - Client: `example-inc` → Bucket: `smart-atp-example-inc-cfn-templates`
 
@@ -28,8 +28,8 @@ All CloudFormation templates and deployment scripts now use **dynamic S3 bucket 
 
 **Usage**:
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region us-west-2
+.\upload-templates-to-s3.ps1 -ClientName athlox
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region us-west-2
 ```
 
 ### 2. Infrastructure Stack Template ✅
@@ -71,32 +71,32 @@ All CloudFormation templates and deployment scripts now use **dynamic S3 bucket 
 ### Step 1: Upload Templates to S3
 
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+.\upload-templates-to-s3.ps1 -ClientName athlox
 ```
 
-This creates bucket: `smart-atp-adaptscaletechnologies-cfn-templates`
+This creates bucket: `smart-atp-athlox-cfn-templates`
 
 ### Step 2: Deploy Infrastructure Stack
 
 ```powershell
-.\deploy-infrastructure-stack.ps1 -ClientName adaptscaletechnologies
+.\deploy-infrastructure-stack.ps1 -ClientName athlox
 ```
 
 The script automatically:
-1. Constructs bucket name: `smart-atp-adaptscaletechnologies-cfn-templates`
+1. Constructs bucket name: `smart-atp-athlox-cfn-templates`
 2. Passes it to `aws cloudformation deploy --s3-bucket`
-3. Reads parameters from `parameters/adaptscaletechnologies.json`
+3. Reads parameters from `parameters/athlox.json`
 
 ### Step 3: Deploy Application Stack
 
 ```powershell
-.\deploy-application-stack.ps1 -ClientName adaptscaletechnologies
+.\deploy-application-stack.ps1 -ClientName athlox
 ```
 
 The script automatically:
-1. Constructs bucket name: `smart-atp-adaptscaletechnologies-cfn-templates`
+1. Constructs bucket name: `smart-atp-athlox-cfn-templates`
 2. Passes it to `aws cloudformation deploy --s3-bucket`
-3. Reads parameters from `parameters/adaptscaletechnologies.json`
+3. Reads parameters from `parameters/athlox.json`
 
 ---
 
@@ -108,15 +108,15 @@ Your parameter files (`parameters/{clientname}.json`) should include:
 [
   {
     "ParameterKey": "ClientName",
-    "ParameterValue": "adaptscaletechnologies"
+    "ParameterValue": "athlox"
   },
   {
     "ParameterKey": "TemplatesBucketName",
-    "ParameterValue": "smart-atp-adaptscaletechnologies-cfn-templates"
+    "ParameterValue": "smart-atp-athlox-cfn-templates"
   },
   {
     "ParameterKey": "DomainName",
-    "ParameterValue": "adaptscaletechnologies.com"
+    "ParameterValue": "athlox.com"
   },
   {
     "ParameterKey": "HostedZoneId",
@@ -134,20 +134,20 @@ Your parameter files (`parameters/{clientname}.json`) should include:
 ### Check Bucket Exists
 
 ```powershell
-aws s3 ls s3://smart-atp-adaptscaletechnologies-cfn-templates/ --region us-east-1
+aws s3 ls s3://smart-atp-athlox-cfn-templates/ --region us-east-1
 ```
 
 ### Check Templates Uploaded
 
 ```powershell
-aws s3 ls s3://smart-atp-adaptscaletechnologies-cfn-templates/ --recursive --region us-east-1
+aws s3 ls s3://smart-atp-athlox-cfn-templates/ --recursive --region us-east-1
 ```
 
 ### Check Stack Uses Correct Bucket
 
 ```powershell
 aws cloudformation describe-stacks `
-  --stack-name smart-atp-adaptscaletechnologies-infrastructure `
+  --stack-name smart-atp-athlox-infrastructure `
   --region us-east-1 `
   --query "Stacks[0].Parameters[?ParameterKey=='TemplatesBucketName'].ParameterValue" `
   --output text
@@ -160,10 +160,10 @@ aws cloudformation describe-stacks `
 You can now deploy for multiple clients without conflicts:
 
 ```powershell
-# Client 1: adaptscaletechnologies
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
-.\deploy-infrastructure-stack.ps1 -ClientName adaptscaletechnologies
-.\deploy-application-stack.ps1 -ClientName adaptscaletechnologies
+# Client 1: athlox
+.\upload-templates-to-s3.ps1 -ClientName athlox
+.\deploy-infrastructure-stack.ps1 -ClientName athlox
+.\deploy-application-stack.ps1 -ClientName athlox
 
 # Client 2: acme-corp
 .\upload-templates-to-s3.ps1 -ClientName acme-corp
@@ -199,14 +199,14 @@ Each client gets their own:
 ### Bucket name mismatch error
 
 ```
-Error: Template URL references bucket 'smart-atp-cfn-templates' but parameter specifies 'smart-atp-adaptscaletechnologies-cfn-templates'
+Error: Template URL references bucket 'smart-atp-cfn-templates' but parameter specifies 'smart-atp-athlox-cfn-templates'
 ```
 
 **Solution**: Ensure parameter file has correct `TemplatesBucketName`:
 ```json
 {
   "ParameterKey": "TemplatesBucketName",
-  "ParameterValue": "smart-atp-adaptscaletechnologies-cfn-templates"
+  "ParameterValue": "smart-atp-athlox-cfn-templates"
 }
 ```
 
@@ -218,7 +218,7 @@ Error: The specified bucket does not exist
 
 **Solution**: Run upload script first:
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+.\upload-templates-to-s3.ps1 -ClientName athlox
 ```
 
 ### Template not found in bucket
@@ -229,5 +229,5 @@ Error: Template URL not found
 
 **Solution**: Re-upload templates:
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+.\upload-templates-to-s3.ps1 -ClientName athlox
 ```

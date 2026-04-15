@@ -42,7 +42,7 @@ Use the provided PowerShell script for a robust deployment with live status trac
 
 ```powershell
 pwsh ./deploy-module-11-services.ps1 `
-    -ClientName "adaptscaletechnologies" `
+    -ClientName "athlox" `
     -LbClientName "adapt" `
     -Region "us-east-1"
 ```

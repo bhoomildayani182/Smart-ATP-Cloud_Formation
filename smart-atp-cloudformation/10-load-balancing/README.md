@@ -27,7 +27,7 @@ This module provides the load balancing infrastructure for Smart ATP, including 
 ### ⚠️ Naming Constraints (32-Character Limit)
 AWS Load Balancer and Target Group names have a strict **32-character limit**. 
 - The templates use the pattern: `ecs-smart-atp-${ClientName}-alb` or `ecs-smart-atp-${ClientName}-tg`.
-- If your `${ClientName}` is long (e.g., `adaptscaletechnologies`), the resulting name will exceed 32 characters and the deployment will fail.
+- If your `${ClientName}` is long (e.g., `athlox`), the resulting name will exceed 32 characters and the deployment will fail.
 
 **Solution:**
 Use the `deploy-module-10-loadbalancing.ps1` script, which supports a separate `LbClientName` parameter for internal resource naming while keeping the full `ClientName` for stack references.
@@ -44,7 +44,7 @@ Use the provided PowerShell script for a robust deployment with live status trac
 
 ```powershell
 pwsh ./deploy-module-10-loadbalancing.ps1 `
-    -ClientName "adaptscaletechnologies" `
+    -ClientName "athlox" `
     -LbClientName "adapt" `
     -Region "us-east-1"
 ```

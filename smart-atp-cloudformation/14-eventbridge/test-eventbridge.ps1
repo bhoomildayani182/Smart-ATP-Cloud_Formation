@@ -2,7 +2,7 @@
 # Test EventBridge rules with dynamic parameters
 
 param(
-    [string]$ClientName = "adaptscaletechnologies",
+    [string]$ClientName = "athlox",
     [string]$Region = "us-east-1",
     [string]$EventType = "PatientUpdate",
     [string]$PatientId = "12345",

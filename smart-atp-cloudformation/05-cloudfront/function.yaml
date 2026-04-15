@@ -8,7 +8,7 @@ Resources:
   PathRewriteFunction:
     Type: AWS::CloudFront::Function
     Properties:
-      Name: 'adaptscale-path-rewrite'
+      Name: 'atp-path-rewrite'
       AutoPublish: true
       FunctionCode: |
         function handler(event) {

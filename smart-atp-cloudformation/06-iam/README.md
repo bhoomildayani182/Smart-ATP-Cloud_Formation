@@ -30,8 +30,8 @@ Edit the variables at the top of the deployment script:
 
 ```powershell
 # Set variables
-$CLIENT_NAME = "adaptscaletechnologies"
-$DOMAIN_NAME = "adaptscaletechnologies.com"
+$CLIENT_NAME = "athlox"
+$DOMAIN_NAME = "athlox.com"
 $REGION = "us-east-1"
 ```
 

@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [string]$ClientName = "adaptscaletechnologies",
+    [string]$ClientName = "athlox",
 
     [Parameter(Mandatory=$false)]
     [string]$Region = "us-east-1",

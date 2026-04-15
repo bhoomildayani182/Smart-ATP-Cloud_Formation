@@ -2,7 +2,7 @@
 # Build custom Docker image and push to all three ECR repositories
 
 param(
-    [string]$ClientName = "adaptscaletechnologies",
+    [string]$ClientName = "athlox",
     [string]$Region = "us-east-1",
     [string]$ImageTag = "latest",
     [string]$InfrastructureStackName = ""

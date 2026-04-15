@@ -4,7 +4,7 @@ Description: 'Smart ATP - EventBridge IAM Role'
 Parameters:
   ClientName:
     Type: String
-    Description: 'Client name (e.g., adaptscaletechnologies)'
+    Description: 'Client name (e.g., athlox)'
 
 Resources:
   # ============================================================================

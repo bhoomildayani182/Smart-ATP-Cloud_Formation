@@ -3,20 +3,20 @@
 ## Quick Start
 
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+.\upload-templates-to-s3.ps1 -ClientName athlox
 ```
 
 ## With Custom Region
 
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region us-west-2
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region us-west-2
 ```
 
 ## What It Does
 
 1. **Creates S3 bucket** (if doesn't exist):
    - Bucket name: `smart-atp-{clientname}-cfn-templates`
-   - Example: `smart-atp-adaptscaletechnologies-cfn-templates`
+   - Example: `smart-atp-athlox-cfn-templates`
 
 2. **Enables versioning** on the bucket
 
@@ -36,8 +36,8 @@
 ### For Different Clients
 
 ```powershell
-# Client: adaptscaletechnologies
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies
+# Client: athlox
+.\upload-templates-to-s3.ps1 -ClientName athlox
 
 # Client: acme-corp
 .\upload-templates-to-s3.ps1 -ClientName acme-corp
@@ -50,16 +50,16 @@
 
 ```powershell
 # US East (default)
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region us-east-1
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region us-east-1
 
 # US West
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region us-west-2
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region us-west-2
 
 # EU
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region eu-west-1
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region eu-west-1
 
 # Asia Pacific
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies -Region ap-southeast-1
+.\upload-templates-to-s3.ps1 -ClientName athlox -Region ap-southeast-1
 ```
 
 ## Using Templates in CloudFormation
@@ -68,7 +68,7 @@ After upload, reference templates using:
 
 ```yaml
 # In nested stack or StackSet
-TemplateURL: https://smart-atp-adaptscaletechnologies-cfn-templates.s3.us-east-1.amazonaws.com/01-networking/vpc.yaml
+TemplateURL: https://smart-atp-athlox-cfn-templates.s3.us-east-1.amazonaws.com/01-networking/vpc.yaml
 ```
 
 Or via AWS CLI:
@@ -76,14 +76,14 @@ Or via AWS CLI:
 ```powershell
 aws cloudformation create-stack `
   --stack-name my-stack `
-  --template-url https://smart-atp-adaptscaletechnologies-cfn-templates.s3.us-east-1.amazonaws.com/01-networking/vpc.yaml `
+  --template-url https://smart-atp-athlox-cfn-templates.s3.us-east-1.amazonaws.com/01-networking/vpc.yaml `
   --region us-east-1
 ```
 
 ## Bucket Structure
 
 ```
-smart-atp-adaptscaletechnologies-cfn-templates/
+smart-atp-athlox-cfn-templates/
 ├── 01-networking/
 │   └── vpc.yaml
 ├── 03-ecr/
@@ -108,13 +108,13 @@ smart-atp-adaptscaletechnologies-cfn-templates/
 Check uploaded templates:
 
 ```powershell
-aws s3 ls s3://smart-atp-adaptscaletechnologies-cfn-templates/ --recursive --region us-east-1
+aws s3 ls s3://smart-atp-athlox-cfn-templates/ --recursive --region us-east-1
 ```
 
 Download a specific template:
 
 ```powershell
-aws s3 cp s3://smart-atp-adaptscaletechnologies-cfn-templates/01-networking/vpc.yaml . --region us-east-1
+aws s3 cp s3://smart-atp-athlox-cfn-templates/01-networking/vpc.yaml . --region us-east-1
 ```
 
 ## Troubleshooting
@@ -127,7 +127,7 @@ Error: BucketAlreadyExists
 
 **Solution**: Use a different client name or add a suffix:
 ```powershell
-.\upload-templates-to-s3.ps1 -ClientName adaptscaletechnologies-prod
+.\upload-templates-to-s3.ps1 -ClientName athlox-prod
 ```
 
 ### Permission denied
@@ -158,8 +158,8 @@ To delete the bucket and all templates:
 
 ```powershell
 # Delete all objects first
-aws s3 rm s3://smart-atp-adaptscaletechnologies-cfn-templates/ --recursive --region us-east-1
+aws s3 rm s3://smart-atp-athlox-cfn-templates/ --recursive --region us-east-1
 
 # Delete bucket
-aws s3api delete-bucket --bucket smart-atp-adaptscaletechnologies-cfn-templates --region us-east-1
+aws s3api delete-bucket --bucket smart-atp-athlox-cfn-templates --region us-east-1
 ```

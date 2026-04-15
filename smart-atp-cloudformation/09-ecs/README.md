@@ -38,7 +38,7 @@ Use the automation script to deploy the ECS module.
 pwsh ./deploy-module-09-ecs.ps1 -ClientName staging
 
 # Deploy to specific client
-pwsh ./deploy-module-09-ecs.ps1 -ClientName adaptscaletechnologies
+pwsh ./deploy-module-09-ecs.ps1 -ClientName athlox
 ```
 
 ### Important Notes

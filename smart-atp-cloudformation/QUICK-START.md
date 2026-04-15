@@ -7,7 +7,7 @@
 .\upload-templates-to-s3.ps1
 
 # Step 2: Deploy everything
-.\deploy-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\deploy-root-stack.ps1 -ClientName "athlox"
 ```
 
 **That's it!** Wait 30-45 minutes for deployment to complete.
@@ -18,12 +18,12 @@
 
 ### Deploy Stack
 ```powershell
-.\deploy-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\deploy-root-stack.ps1 -ClientName "athlox"
 ```
 
 ### Monitor Deployment
 ```powershell
-.\monitor-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\monitor-root-stack.ps1 -ClientName "athlox"
 ```
 
 ### Upload Templates
@@ -33,7 +33,7 @@
 
 ### Delete Stack
 ```powershell
-.\cleanup-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\cleanup-root-stack.ps1 -ClientName "athlox"
 ```
 
 ---
@@ -42,7 +42,7 @@
 
 ```powershell
 # Adapt Scale Technologies
-.\deploy-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\deploy-root-stack.ps1 -ClientName "athlox"
 
 # Ruhof
 .\deploy-root-stack.ps1 -ClientName "ruhof"
@@ -90,14 +90,14 @@ After deployment completes:
 ```powershell
 # 1. Push Docker images
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
-docker tag smart-atp-api:latest <account>.dkr.ecr.us-east-1.amazonaws.com/ecs-smart-atp-adaptscaletechnologies:latest
-docker push <account>.dkr.ecr.us-east-1.amazonaws.com/ecs-smart-atp-adaptscaletechnologies:latest
+docker tag smart-atp-api:latest <account>.dkr.ecr.us-east-1.amazonaws.com/ecs-smart-atp-athlox:latest
+docker push <account>.dkr.ecr.us-east-1.amazonaws.com/ecs-smart-atp-athlox:latest
 
 # 2. Update secrets
-aws secretsmanager update-secret --secret-id prod/SmartATP/adaptscaletechnologies --secret-string '{...}'
+aws secretsmanager update-secret --secret-id prod/SmartATP/athlox --secret-string '{...}'
 
 # 3. Upload frontend
-aws s3 sync dist/ s3://adaptscaletechnologies.com/ --delete
+aws s3 sync dist/ s3://athlox.com/ --delete
 
 # 4. Configure EventBridge
 cd 14-eventbridge
@@ -110,17 +110,17 @@ cd 14-eventbridge
 
 ### Check deployment status
 ```powershell
-.\monitor-root-stack.ps1 -ClientName "adaptscaletechnologies"
+.\monitor-root-stack.ps1 -ClientName "athlox"
 ```
 
 ### View events
 ```powershell
-aws cloudformation describe-stack-events --stack-name smart-atp-adaptscaletechnologies --region us-east-1
+aws cloudformation describe-stack-events --stack-name smart-atp-athlox --region us-east-1
 ```
 
 ### Check outputs
 ```powershell
-aws cloudformation describe-stacks --stack-name smart-atp-adaptscaletechnologies --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks --stack-name smart-atp-athlox --query 'Stacks[0].Outputs'
 ```
 
 ---

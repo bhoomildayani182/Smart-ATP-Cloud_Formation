@@ -108,17 +108,17 @@ After the updates complete, verify the changes:
 ### 1. Test CloudFront Access
 ```powershell
 # Should work - returns your site
-curl https://adaptscaletechnologies.com
+curl https://athlox.com
 ```
 
 ### 2. Test S3 Direct Access (Should Fail)
 ```powershell
 # Should return Access Denied
-curl https://adaptscaletechnologies.com.s3.amazonaws.com/index.html
+curl https://athlox.com.s3.amazonaws.com/index.html
 ```
 
 ### 3. Test SPA Routing
-1. Open https://adaptscaletechnologies.com in a browser
+1. Open https://athlox.com in a browser
 2. Navigate to a sub-route (e.g., `/en-US/dashboard`)
 3. Refresh the page
 4. Should load correctly (not 404)
@@ -128,7 +128,7 @@ curl https://adaptscaletechnologies.com.s3.amazonaws.com/index.html
 ```powershell
 # Get distribution ID
 $DIST_ID = aws cloudformation describe-stacks `
-  --stack-name smart-atp-adaptscaletechnologies-cloudfront `
+  --stack-name smart-atp-athlox-cloudfront `
   --region us-east-1 `
   --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" `
   --output text
@@ -148,7 +148,7 @@ Verify:
 
 ```powershell
 aws s3api get-bucket-policy `
-  --bucket adaptscaletechnologies.com `
+  --bucket athlox.com `
   --region us-east-1 `
   --query Policy `
   --output text | ConvertFrom-Json | ConvertTo-Json -Depth 10
@@ -171,7 +171,7 @@ If you encounter issues and need to rollback:
 ### Rollback CloudFront Changes
 ```powershell
 aws cloudformation update-stack `
-  --stack-name smart-atp-adaptscaletechnologies-cloudfront `
+  --stack-name smart-atp-athlox-cloudfront `
   --use-previous-template `
   --region us-east-1
 ```

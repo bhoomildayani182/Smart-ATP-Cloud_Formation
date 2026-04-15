@@ -4,7 +4,7 @@ Description: 'Smart ATP - Pipeline Prerequisites (IAM Roles and S3 Bucket)'
 Parameters:
   ClientName:
     Type: String
-    Description: 'Client name (e.g., adaptscaletechnologies)'
+    Description: 'Client name (e.g., athlox)'
 
 Resources:
   # ============================================================================

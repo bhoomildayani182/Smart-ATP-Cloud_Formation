@@ -1,6 +1,6 @@
 # Force Cleanup for Stuck Stacks
 
-$StackName = "smart-atp-adaptscaletechnologies"
+$StackName = "smart-atp-athlox"
 $Region = "us-east-1"
 
 Write-Host "Force cleaning stuck stack: $StackName" -ForegroundColor Cyan

@@ -4,7 +4,7 @@ Description: 'Smart ATP - WebSocket API Gateway'
 Parameters:
   ClientName:
     Type: String
-    Description: 'Client name (e.g., adaptscaletechnologies)'
+    Description: 'Client name (e.g., athlox)'
     Default: ''
 
   DomainName:
